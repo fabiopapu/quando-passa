@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arriva Valle d'Aosta - bus e fermate live</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
+  #map { height: 100%; }
+  #bar { position: absolute; z-index: 1000; top: 10px; left: 50px; right: 10px; max-width: 520px;
+         background: #fff; border-radius: 8px; padding: 8px 12px; box-shadow: 0 2px 8px #0004; font-size: 14px; }
+  #bar b { color: #006F7B; }
+  #err { color: #b00020; }
+  #q { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 6px 8px; font-size: 14px;
+       border: 1px solid #bbb; border-radius: 6px; }
+  .bus { background: #006F7B; color: #fff; border: 2px solid #fff; border-radius: 50%;
+         width: 28px; height: 28px; line-height: 24px; text-align: center; font-size: 11px; font-weight: 700;
+         box-shadow: 0 1px 4px #0006; }
+  .popup b { color: #006F7B; }
+  .popup table { border-collapse: collapse; margin-top: 4px; }
+  .popup td { padding: 2px 8px 2px 0; vertical-align: top; }
+  .popup .min { font-weight: 700; white-space: nowrap; }
+  .popup .live { color: #006F7B; font-weight: 700; }
+  .popup .muted { color: #666; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="bar"><a href="index.html">← Orari</a> · <b>Arriva</b> in Valle d'Aosta · <span id="count">caricamento...</span>
+  <input id="q" list="stoplist" placeholder="Cerca una fermata (es. Aosta Autostazione)" autocomplete="off">
+  <datalist id="stoplist"></datalist>
+  <div id="err"></div>
+  <div style="color:#666;font-size:12px">Dati: BusOne (busone.app) / SIT Vallée. Mappa © OpenStreetMap</div>
+</div>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const BASE = "https://proxy.busone.app/aosta/";
+const ARRIVA_COLOR = "006F7B";
+const REFRESH_MS = 15000;
+
+const map = L.map("map", { preferCanvas: true }).setView([45.74, 7.32], 10);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 18, attribution: "© OpenStreetMap contributors"
+}).addTo(map);
+
+const $count = document.getElementById("count");
+const $err = document.getElementById("err");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+let routes = {};      // route_id -> {short, long, arriva}
+let trips = {};       // trip_id -> {route_id, headsign}   (solo Arriva)
+let stops = {};       // stop_id -> {name, lat, lon}
+let arrivaStops = {}; // stop_id -> true
+let stopMarkers = {}; // stop_id -> circleMarker
+let markers = {};     // vehicle id -> marker
+let liveTrips = {};   // trip_id -> vehicle label
+let tripUpdates = {}; // trip_id -> trip_update
+let openStop = null;
+let firstFit = true;
+
+function parseCSV(text) {
+  const rows = []; let row = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n") { row.push(cur); rows.push(row); row = []; cur = ""; }
+    else if (c !== "\r") cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  const head = rows.shift();
+  return rows.filter(r => r.length === head.length)
+             .map(r => Object.fromEntries(head.map((h, i) => [h.trim(), r[i]])));
+}
+
+async function loadStatic() {
+  const buf = await (await fetch(BASE + "gtfs.zip")).arrayBuffer();
+  const zip = await JSZip.loadAsync(buf);
+
+  const agencies = {};
+  if (zip.file("agency.txt")) {
+    parseCSV(await zip.file("agency.txt").async("string"))
+      .forEach(a => agencies[a.agency_id] = (a.agency_name || "").toLowerCase());
+  }
+  parseCSV(await zip.file("routes.txt").async("string")).forEach(r => {
+    const byColor = (r.route_color || "").toUpperCase() === ARRIVA_COLOR;
+    const byAgency = (agencies[r.agency_id] || "").includes("arriva");
+    routes[r.route_id] = { short: r.route_short_name, long: r.route_long_name, arriva: byColor || byAgency };
+  });
+  parseCSV(await zip.file("stops.txt").async("string")).forEach(s => {
+    stops[s.stop_id] = { name: s.stop_name, lat: parseFloat(s.stop_lat), lon: parseFloat(s.stop_lon) };
+  });
+  parseCSV(await zip.file("trips.txt").async("string")).forEach(t => {
+    if (routes[t.route_id] && routes[t.route_id].arriva) {
+      trips[t.trip_id] = { route_id: t.route_id, headsign: t.trip_headsign || "" };
+    }
+  });
+
+  // fermate servite da Arriva: lettura veloce di stop_times.txt
+  const lines = (await zip.file("stop_times.txt").async("string")).split("\n");
+  const head = lines[0].replace("\r", "").split(",").map(h => h.trim());
+  const iT = head.indexOf("trip_id"), iS = head.indexOf("stop_id");
+  for (let i = 1; i < lines.length; i++) {
+    const c = lines[i].split(",");
+    if (c.length > Math.max(iT, iS) && trips[c[iT]]) arrivaStops[c[iS]] = true;
+  }
+  drawStops();
+}
+
+function drawStops() {
+  const names = new Set();
+  Object.keys(arrivaStops).forEach(id => {
+    const s = stops[id]; if (!s || isNaN(s.lat)) return;
+    names.add(s.name);
+    const m = L.circleMarker([s.lat, s.lon], {
+      radius: 5, color: "#fff", weight: 1.5, fillColor: "#e07b00", fillOpacity: 1
+    }).addTo(map);
+    m.bindPopup(() => stopHtml(id), { maxWidth: 320 });
+    m.on("popupopen", () => { openStop = id; });
+    m.on("popupclose", () => { if (openStop === id) openStop = null; });
+    stopMarkers[id] = m;
+  });
+  const dl = document.getElementById("stoplist");
+  [...names].sort().forEach(n => { const o = document.createElement("option"); o.value = n; dl.appendChild(o); });
+}
+
+function fmtTime(ts) {
+  return new Date(ts * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+}
+
+function arrivalsFor(stopId) {
+  const now = Date.now() / 1000, out = [];
+  Object.entries(tripUpdates).forEach(([tripId, tu]) => {
+    const trip = trips[tripId]; if (!trip) return;
+    (tu.stop_time_update || []).forEach(u => {
+      if (u.stop_id !== stopId) return;
+      const t = Number((u.arrival && u.arrival.time) || (u.departure && u.departure.time));
+      if (!t || t < now - 60) return;
+      out.push({ t, tripId, trip });
+    });
+  });
+  return out.sort((a, b) => a.t - b.t).slice(0, 8);
+}
+
+function stopHtml(stopId) {
+  const s = stops[stopId];
+  const now = Date.now() / 1000;
+  const list = arrivalsFor(stopId);
+  let h = `<div class="popup"><b>${esc(s ? s.name : stopId)}</b>`;
+  if (!list.length) {
+    h += `<div class="muted">Nessun passaggio Arriva previsto nei dati live.</div>`;
+  } else {
+    h += "<table>" + list.map(a => {
+      const r = routes[a.trip.route_id];
+      const mins = Math.max(0, Math.round((a.t - now) / 60));
+      const live = liveTrips[a.tripId] ? ` <span class="live">● in viaggio</span>` : "";
+      return `<tr><td class="min">${mins <= 0 ? "ora" : mins + " min"}</td>` +
+             `<td>${fmtTime(a.t)} · linea <b>${esc(r.short || "")}</b> ${esc(a.trip.headsign || r.long || "")}${live}</td></tr>`;
+    }).join("") + "</table>";
+  }
+  return h + `<div class="muted">Aggiornato ${new Date().toLocaleTimeString("it-IT")}</div></div>`;
+}
+
+function nextStopsHtml(tripId) {
+  const tu = tripUpdates[tripId];
+  if (!tu) return "";
+  const now = Date.now() / 1000;
+  const up = (tu.stop_time_update || [])
+    .map(u => ({ id: u.stop_id, t: Number((u.arrival && u.arrival.time) || (u.departure && u.departure.time)) }))
+    .filter(u => u.t && u.t >= now - 60).slice(0, 4);
+  if (!up.length) return "";
+  return "<table>" + up.map(u =>
+    `<tr><td>${fmtTime(u.t)}</td><td>${esc((stops[u.id] && stops[u.id].name) || u.id)}</td></tr>`).join("") + "</table>";
+}
+
+async function refresh() {
+  try {
+    const [vp, tu] = await Promise.all([
+      fetch(BASE + "gtfs-rt/vehicle-positions.json").then(r => r.json()),
+      fetch(BASE + "gtfs-rt/trip-updates.json").then(r => r.json()).catch(() => ({ entity: [] }))
+    ]);
+    tripUpdates = {};
+    (tu.entity || []).forEach(e => {
+      if (e.trip_update && e.trip_update.trip) tripUpdates[e.trip_update.trip.trip_id] = e.trip_update;
+    });
+
+    liveTrips = {};
+    const seen = new Set();
+    (vp.entity || []).forEach(e => {
+      const v = e.vehicle; if (!v || !v.position) return;
+      const route = routes[v.trip && v.trip.route_id];
+      if (!route || !route.arriva) return;
+      const id = e.id; seen.add(id);
+      if (v.trip.trip_id) liveTrips[v.trip.trip_id] = id;
+      const pos = [v.position.latitude, v.position.longitude];
+      const html = `<div class="popup"><b>Linea ${esc(route.short || "")}</b> ${esc(route.long || "")}<br>` +
+        `Mezzo ${esc(v.vehicle.label || id)} · partito alle ${esc((v.trip.start_time || "").slice(0, 5))}` +
+        `<br>Aggiornato ${fmtTime(v.timestamp)}${nextStopsHtml(v.trip.trip_id)}</div>`;
+      if (markers[id]) {
+        markers[id].setLatLng(pos).setPopupContent(html);
+      } else {
+        markers[id] = L.marker(pos, {
+          zIndexOffset: 1000,
+          icon: L.divIcon({ className: "", html: `<div class="bus">${esc(route.short || "B")}</div>`, iconSize: [28, 28] })
+        }).bindPopup(html).addTo(map);
+      }
+    });
+    Object.keys(markers).forEach(id => { if (!seen.has(id)) { map.removeLayer(markers[id]); delete markers[id]; } });
+
+    if (openStop && stopMarkers[openStop] && stopMarkers[openStop].isPopupOpen()) {
+      stopMarkers[openStop].setPopupContent(stopHtml(openStop));
+    }
+
+    $count.textContent = seen.size + " bus in servizio · " + Object.keys(stopMarkers).length +
+      " fermate · agg. " + new Date().toLocaleTimeString("it-IT");
+    $err.textContent = "";
+    if (firstFit && seen.size) {
+      map.fitBounds(L.featureGroup(Object.values(markers)).getBounds().pad(0.2)); firstFit = false;
+    }
+  } catch (e) {
+    $err.textContent = "Errore di rete: " + e.message + " (riprovo tra poco)";
+  }
+}
+
+document.getElementById("q").addEventListener("change", ev => {
+  const name = ev.target.value.trim().toLowerCase();
+  const id = Object.keys(stopMarkers).find(i => stops[i].name.toLowerCase() === name);
+  if (id) { map.setView([stops[id].lat, stops[id].lon], 16); stopMarkers[id].openPopup(); }
+});
+
+(async () => {
+  try { await loadStatic(); }
+  catch (e) { $err.textContent = "Impossibile leggere linee/fermate: " + e.message; }
+  await refresh();
+  setInterval(refresh, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

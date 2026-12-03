@@ -21,6 +21,7 @@
     giornoCaricato = new Date().toDateString();
   }
   var giornoCaricato = null;
+  var giornoRisultati = null;  // il giorno dei risultati mostrati (può essere domani se oggi non c'è più nulla)
   function giorno() { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + Number($("giorno").value)); return d; }
   function dopo() {
     var v = $("ora").value;
@@ -169,6 +170,17 @@
       if (t.dubbio) ol.appendChild(el("li", null, "Attenzione, corsa da verificare: " + t.dubbio + "."));
     });
     dlg.appendChild(ol);
+    // solo nell'app Android (APK): il ponte AppNativa non esiste nel sito
+    if (window.AppNativa) {
+      var bv = el("button", null, "Avvia il viaggio con gli avvisi delle fermate"); bv.type = "button";
+      bv.addEventListener("click", function () {
+        dlg.close();
+        window.AppNativa.avviaViaggio(payloadViaggio(v));
+        annuncia("Viaggio avviato. Ti avviso a voce delle fermate, anche con lo schermo spento.");
+        setTimeout(controllaViaggio, 1500);
+      });
+      dlg.appendChild(bv);
+    }
     var b = el("button", null, "Chiudi"); b.type = "button";
     b.addEventListener("click", function () { dlg.close(); });
     dlg.appendChild(b);
@@ -249,6 +261,7 @@
   function disegna() {
     var c = calcola(), box = $("esiti");
     box.textContent = "";
+    giornoRisultati = c.domani ? new Date(giorno().getTime() + 864e5) : giorno();
     var oggi = Number($("giorno").value) === 0;
     var kk = Number($("giorno").value), tg = (kk === 0 ? "Oggi, " : kk === 1 ? "Domani, " : "") + c.g.testo;
     $("oggi").textContent = tg.charAt(0).toUpperCase() + tg.slice(1) + ": giorno " + c.g.tipo +
@@ -411,6 +424,46 @@
       promptInstall = null;
     });
   });
+
+  // --- avvisi delle fermate durante il viaggio (l'oggetto AppNativa lo aggiunge solo l'app Android)
+  // Elenco delle fermate di tutto il viaggio, con orario e dove scendere. La fermata dove si sale
+  // dopo un cambio non c'è: la descrive l'avviso "scendi" della tratta prima.
+  function payloadViaggio(v) {
+    var g = giornoRisultati || giorno();
+    var d0 = new Date(g.getFullYear(), g.getMonth(), g.getDate(), 0, 0, 0, 0).getTime();
+    var tappe = [];
+    v.forEach(function (t, k) {
+      var tratto = t.s.slice(t.i, t.j + 1), ultimoTratto = k === v.length - 1;
+      tratto.forEach(function (x, n) {
+        if (k > 0 && n === 0) return;
+        var fine = n === tratto.length - 1;
+        var tp = { n: nomeF(x[0]), t: x[1], s: fine };
+        if (fine && !ultimoTratto) {
+          var pros = v[k + 1];
+          tp.nota = "Poi prendi la " + linea(pros) + " alle " + QP.hhmm(pros.parte) +
+            (nomeF(pros.da) !== nomeF(t.a) ? ", dalla fermata " + nomeF(pros.da) : "") + ".";
+        }
+        tappe.push(tp);
+      });
+    });
+    return JSON.stringify({ linea: linea(v[0]), giorno: d0, tappe: tappe });
+  }
+  function controllaViaggio() {
+    if (!window.AppNativa) return;
+    var s = "";
+    try { s = window.AppNativa.stato() || ""; } catch (e) {}
+    $("viaggio").hidden = !s;
+    if (s) $("viaggio-stato").textContent = s;
+  }
+  if (window.AppNativa) {
+    $("viaggio-stop").addEventListener("click", function () {
+      window.AppNativa.fermaViaggio();
+      setTimeout(controllaViaggio, 800);
+      annuncia("Viaggio terminato.");
+    });
+    setInterval(controllaViaggio, 4000);
+    controllaViaggio();
+  }
 
   riempiGiorni();
   // a mezzanotte (o quando riapri l'app il giorno dopo) l'elenco dei giorni si aggiorna

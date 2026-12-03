@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'it.quandopassa.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'it.quandopassa.app'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            // i file della web app vengono copiati qui dal compito copyWeb (sotto)
+            assets.srcDir(layout.buildDirectory.dir('webassets').get().asFile)
+        }
+    }
+}
+
+// Porta nell'APK i file della web app che stanno nella cartella principale del repo.
+def copyWeb = tasks.register('copyWeb', Copy) {
+    from(rootDir.parentFile) {
+        include 'index.html', 'app.js', 'logic.js', 'orari.json', 'manifest.json', 'mappa.html', 'icon-192.png', 'icon-512.png'
+    }
+    into layout.buildDirectory.dir('webassets')
+}
+
+tasks.matching { it.name ==~ /merge.*Assets/ }.configureEach {
+    dependsOn copyWeb
+}

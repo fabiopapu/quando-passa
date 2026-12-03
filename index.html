@@ -87,6 +87,12 @@ details.alert p { margin-top: 8px; }
     <div class="row"><button type="button" id="installa-btn">Installa l'app</button></div>
   </section>
 
+  <section id="viaggio" class="box" hidden aria-labelledby="viaggio-t">
+    <h2 id="viaggio-t">Viaggio in corso</h2>
+    <p id="viaggio-stato"></p>
+    <div class="row"><button type="button" class="sec" id="viaggio-stop">Termina il viaggio</button></div>
+  </section>
+
   <p id="caricamento" class="box">Carico gli orari…</p>
 
   <section id="preferiti" class="field" hidden aria-labelledby="pref-t">
@@ -139,11 +145,12 @@ details.alert p { margin-top: 8px; }
     <p id="stato-dati"></p>
     <p>Il server legge ogni giorno gli orari ufficiali pubblicati dalle sedi Arriva, controlla che siano coerenti e passa da solo al nuovo orario quando entra in vigore. Feriali, festivi e giorni di scuola sono calcolati in automatico. I viaggi con un cambio considerano almeno 3 minuti per cambiare bus alla stessa fermata.</p>
     <p>Sono orari programmati, non la posizione reale dei bus.</p>
+    <p><a href="mappa.html">Mappa dei bus Arriva in tempo reale</a>. Dati di BusOne (busone.app) e SIT Vallée, solo per la Valle d'Aosta.</p>
     <p>App non ufficiale: non è un servizio Arriva, usa gli orari che Arriva pubblica sui suoi siti.</p>
   </section>
 </main>
 <script src="logic.js?v=20261018-1730"></script>
 <script src="app.js?v=20261018-1730"></script>
-<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () {});</script>
+<script>if ("serviceWorker" in navigator && !window.AppNativa) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () {});</script>
 </body>
 </html>
