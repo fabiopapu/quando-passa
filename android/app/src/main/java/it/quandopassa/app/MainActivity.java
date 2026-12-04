@@ -8,7 +8,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -37,9 +39,12 @@ public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final String ORARI_URL = "https://raw.githubusercontent.com/fabiopapu/quando-passa/main/orari.json";
     private static final int REQ_PERMESSI = 1;
+    private static final int REQ_POSIZIONE_PAGINA = 2;
 
     private WebView web;
     private String viaggioInAttesa;
+    private GeolocationPermissions.Callback posizioneCallback;
+    private String posizioneOrigine;
 
     @Override
     protected void onCreate(Bundle stato) {
@@ -56,6 +61,23 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
 
         web.addJavascriptInterface(new Ponte(), "AppNativa");
+        // la mappa dei bus chiede la posizione: la si concede solo alle pagine dell'app, dopo il permesso di Android
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origine, GeolocationPermissions.Callback callback) {
+                if (origine == null || !origine.contains(HOST)) {
+                    callback.invoke(origine, false, false);
+                    return;
+                }
+                if (ha(Manifest.permission.ACCESS_FINE_LOCATION) || ha(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                    callback.invoke(origine, true, false);
+                } else {
+                    posizioneCallback = callback;
+                    posizioneOrigine = origine;
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_POSIZIONE_PAGINA);
+                }
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -235,6 +257,14 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int codice, String[] permessi, int[] esiti) {
         super.onRequestPermissionsResult(codice, permessi, esiti);
+        if (codice == REQ_POSIZIONE_PAGINA) {
+            if (posizioneCallback != null) {
+                boolean ok = ha(Manifest.permission.ACCESS_FINE_LOCATION) || ha(Manifest.permission.ACCESS_COARSE_LOCATION);
+                posizioneCallback.invoke(posizioneOrigine, ok, false);
+                posizioneCallback = null;
+            }
+            return;
+        }
         if (codice != REQ_PERMESSI) return;
         if (ha(Manifest.permission.ACCESS_FINE_LOCATION) || ha(Manifest.permission.ACCESS_COARSE_LOCATION)) {
             parti();

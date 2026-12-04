@@ -46,6 +46,8 @@ input[type=search]:focus, select:focus, input[type=time]:focus { border-color: v
 button { font: inherit; font-weight: 700; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 8px;
   padding: 12px 18px; min-height: 54px; cursor: pointer; text-align: left; text-transform: uppercase; letter-spacing: .03em; }
 button:active { transform: translateY(1px); }
+a.pulsante { display: inline-block; font-weight: 700; color: var(--accent-ink); background: var(--accent); border-radius: 8px; padding: 12px 18px; min-height: 54px;
+  text-transform: uppercase; letter-spacing: .03em; text-decoration: none; }
 button.sec { background: transparent; color: var(--fg); border: 2px solid var(--line); }
 .risultati button { width: 100%; background: var(--surface); color: var(--fg); border: 2px solid var(--line); font-weight: 400;
   text-transform: none; letter-spacing: 0; }
@@ -85,6 +87,12 @@ details.alert p { margin-top: 8px; }
     <h2 id="inst-t">Installa l'app</h2>
     <p id="installa-aiuto">Mettila nella schermata Home come una normale app: si apre più in fretta e funziona anche senza connessione.</p>
     <div class="row"><button type="button" id="installa-btn">Installa l'app</button></div>
+  </section>
+
+  <section id="mappa-live" class="box" aria-labelledby="mappa-t">
+    <h2 id="mappa-t">Bus in tempo reale</h2>
+    <p>Guarda dove sono i bus Arriva adesso, con le loro fermate. Puoi attivare un suono e una voce che ti avvisano poco prima di arrivare a una fermata.</p>
+    <div class="row"><a class="pulsante" href="mappa.html">Apri la mappa dei bus</a></div>
   </section>
 
   <section id="viaggio" class="box" hidden aria-labelledby="viaggio-t">

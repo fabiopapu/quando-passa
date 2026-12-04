@@ -62,6 +62,7 @@ public class TripService extends Service implements LocationListener {
     private Tappa[] tappe = new Tappa[0];
     private String linea = "";
     private long giornoMs;
+    private boolean inCorso;  // già a bordo: non c'è una fermata di salita da annunciare
     private int prossima = 1;
 
     private HandlerThread thread;
@@ -105,7 +106,7 @@ public class TripService extends Service implements LocationListener {
         }
         attivo = true;
         inChiusura = false;
-        prossima = 1;
+        prossima = inCorso ? 0 : 1;
 
         thread = new HandlerThread("viaggio");
         thread.start();
@@ -129,7 +130,11 @@ public class TripService extends Service implements LocationListener {
         h.post(new Runnable() {
             @Override
             public void run() {
-                parla("Viaggio avviato. " + linea + ". Sali alla fermata " + tappe[0].nome + ", alle " + hhmm(tappe[0].minuti) + ".");
+                if (inCorso) {
+                    parla("Avvisi attivi. " + linea + ". Ti dico le fermate man mano che ci arrivi.");
+                } else {
+                    parla("Viaggio avviato. " + linea + ". Sali alla fermata " + tappe[0].nome + ", alle " + hhmm(tappe[0].minuti) + ".");
+                }
             }
         });
         h.postDelayed(new Runnable() {
@@ -156,6 +161,7 @@ public class TripService extends Service implements LocationListener {
             JSONObject o = new JSONObject(json);
             linea = o.optString("linea", "");
             giornoMs = o.optLong("giorno", 0L);
+            inCorso = o.optBoolean("inCorso", false);
             JSONArray a = o.getJSONArray("tappe");
             Tappa[] t = new Tappa[a.length()];
             for (int i = 0; i < t.length; i++) {
@@ -165,9 +171,16 @@ public class TripService extends Service implements LocationListener {
                 p.minuti = x.optDouble("t", 0);
                 p.scendi = x.optBoolean("s", false);
                 p.nota = x.optString("nota", "");
+                // coordinate esatte, se la pagina le ha (viaggio scelto dalla mappa dei bus)
+                p.lat = x.optDouble("la", Double.NaN);
+                p.lon = x.optDouble("lo", Double.NaN);
+                if (Double.isNaN(p.lat) || Double.isNaN(p.lon)) {
+                    p.lat = Double.NaN;
+                    p.lon = Double.NaN;
+                }
                 t[i] = p;
             }
-            if (t.length < 2) return false;
+            if (t.length < (inCorso ? 1 : 2)) return false;
             tappe = t;
             return true;
         } catch (Exception e) {
@@ -178,8 +191,11 @@ public class TripService extends Service implements LocationListener {
     /** Scarica/legge le coordinate in un thread a parte: può richiedere qualche secondo. */
     private void cercaCoordinate() {
         final Tappa[] mie = tappe;
-        final String[] nomi = new String[mie.length];
-        for (int i = 0; i < mie.length; i++) nomi[i] = mie[i].nome;
+        final ArrayList<Integer> mancanti = new ArrayList<>();
+        for (int i = 0; i < mie.length; i++) if (!mie[i].haCoord()) mancanti.add(i);
+        if (mancanti.isEmpty()) return;  // la pagina ha già dato tutte le coordinate
+        final String[] nomi = new String[mancanti.size()];
+        for (int i = 0; i < nomi.length; i++) nomi[i] = mie[mancanti.get(i)].nome;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -190,14 +206,15 @@ public class TripService extends Service implements LocationListener {
                     @Override
                     public void run() {
                         if (tappe != mie) return;  // nel frattempo è partito un altro viaggio
-                        int n = 0;
-                        for (int i = 0; i < mie.length; i++) {
+                        for (int i = 0; i < nomi.length; i++) {
                             if (!Double.isNaN(c[i][0])) {
-                                mie[i].lat = c[i][0];
-                                mie[i].lon = c[i][1];
-                                n++;
+                                Tappa t = mie[mancanti.get(i)];
+                                t.lat = c[i][0];
+                                t.lon = c[i][1];
                             }
                         }
+                        int n = 0;
+                        for (Tappa t : mie) if (t.haCoord()) n++;
                         if (n == 0) parla("Non ho le posizioni delle fermate: ti avviso con gli orari.");
                         else parla("Fermate trovate con il GPS: " + n + " su " + mie.length + ". Per le altre ti avviso con l'orario.");
                         aggiornaStato();
@@ -330,7 +347,7 @@ public class TripService extends Service implements LocationListener {
         t.annunciata = true;
 
         StringBuilder sb = new StringBuilder();
-        if (k == tappe.length - 1) {
+        if (k == tappe.length - 1 && t.scendi) {
             sb.append("Prossima fermata, la tua destinazione: ").append(t.nome).append(". Preparati a scendere.");
         } else if (t.scendi) {
             sb.append("Prossima fermata: ").append(t.nome).append(". Qui devi scendere.");
