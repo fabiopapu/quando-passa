@@ -1,0 +1,52 @@
+name: Raccolta puntualità
+
+# Ogni 10 minuti di giorno legge i ritardi dei bus Arriva e li salva nel ramo "dati-puntualita".
+# Nota: GitHub esegue i lavori programmati solo dal ramo principale (main).
+on:
+  schedule:
+    - cron: "*/10 4-21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: puntualita
+  cancel-in-progress: false
+
+jobs:
+  raccogli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scarica i dati già raccolti
+        run: |
+          if git ls-remote --exit-code --heads origin dati-puntualita >/dev/null 2>&1; then
+            git fetch --depth=1 origin dati-puntualita
+            git worktree add ../dati FETCH_HEAD
+          else
+            mkdir ../dati
+          fi
+
+      - name: Orari programmati (una copia al giorno)
+        uses: actions/cache@v4
+        with:
+          path: ../gtfs/gtfs.zip
+          key: gtfs-${{ github.run_id }}
+          restore-keys: gtfs-
+
+      - name: Raccogli i ritardi
+        run: python3 tools/raccogli_ritardi.py --dati ../dati --gtfs ../gtfs/gtfs.zip
+
+      - name: Salva nel ramo dati-puntualita (un solo commit, senza storia)
+        working-directory: ../dati
+        run: |
+          rm -rf .git
+          git init -q -b dati-puntualita
+          git config user.name "puntualita-bot"
+          git config user.email "puntualita-bot@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git add -A
+          git commit -q -m "Puntualità $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force origin dati-puntualita

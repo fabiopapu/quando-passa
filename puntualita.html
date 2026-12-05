@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Puntualità dei bus Arriva</title>
+<style>
+:root { --bg: #ffffff; --surface: #f2f7fb; --fg: #0d1615; --muted: #465958; --line: #c3d3df; --accent: #007c94; --bad: #b00020; --warn: #8a5a00; --focus: #c25e00; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Atkinson Hyperlegible", "Segoe UI", Roboto, Arial, sans-serif; font-size: 1.1rem; line-height: 1.5;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); }
+main { max-width: 42rem; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+a { color: var(--accent); font-weight: 700; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+h1 { margin: 0; font-size: 2rem; line-height: 1.1; }
+h2 { margin: 0; font-size: 1.3rem; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 1rem; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.grande { font-size: 2.4rem; font-weight: 700; line-height: 1; color: var(--accent); }
+.tab { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 30rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: .95rem; color: var(--muted); }
+.male { color: var(--bad); font-weight: 700; }
+.med { color: var(--warn); font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="index.html">&larr; Orari</a></p>
+  <h1>Quanto sono puntuali i bus Arriva?</h1>
+  <p class="muted">Calcolato confrontando l'orario programmato con quello previsto dai dati in tempo reale, raccolti ogni 10 minuti. Un bus è puntuale se passa da 1 minuto prima a 3 minuti dopo l'orario.</p>
+  <p id="stato" class="box" role="status">Carico le statistiche…</p>
+  <section id="totale" class="box" hidden aria-labelledby="t-t">
+    <h2 id="t-t">In generale</h2>
+    <p><span class="grande" id="t-p"></span> <span id="t-d"></span></p>
+  </section>
+  <section id="linee" hidden aria-labelledby="l-t">
+    <h2 id="l-t">Per linea</h2>
+    <div class="tab"><table><caption class="muted" style="text-align:left;padding-bottom:6px">Dal più al meno puntuale (almeno 10 osservazioni)</caption>
+      <thead><tr><th scope="col">Linea</th><th scope="col">Puntuali</th><th scope="col">Oltre 3 min</th><th scope="col">Oltre 10 min</th><th scope="col">Ritardo tipico</th><th scope="col">Dati</th></tr></thead>
+      <tbody id="l-corpo"></tbody></table></div>
+  </section>
+  <section id="fasce" hidden aria-labelledby="f-t">
+    <h2 id="f-t">Per fascia oraria</h2>
+    <div class="tab"><table>
+      <thead><tr><th scope="col">Fascia</th><th scope="col">Puntuali</th><th scope="col">Oltre 10 min</th><th scope="col">Dati</th></tr></thead>
+      <tbody id="f-corpo"></tbody></table></div>
+  </section>
+  <p class="muted" id="fonte"></p>
+  <p class="muted">Sono stime fatte con dati non ufficiali: più osservazioni ci sono, più sono affidabili. Non sono un dato Arriva.</p>
+</main>
+<script>
+"use strict";
+var URL_DATI = "https://raw.githubusercontent.com/fabiopapu/quando-passa/dati-puntualita/riepilogo.json";
+var MIN_OSS = 10;
+function $(i) { return document.getElementById(i); }
+function cella(tr, testo, cls) { var td = document.createElement("td"); td.textContent = testo; if (cls) td.className = cls; tr.appendChild(td); return td; }
+function tipico(s) { var m = Math.round(s / 60); return m <= 0 ? (m < 0 ? Math.abs(m) + " min prima" : "in orario") : "+" + m + " min"; }
+function colore(p) { return p < 60 ? "male" : p < 80 ? "med" : ""; }
+function righe(corpo, dati, conLinea) {
+  corpo.textContent = "";
+  dati.forEach(function (x) {
+    var tr = document.createElement("tr"), s = x[1];
+    var th = document.createElement("th"); th.scope = "row"; th.textContent = x[0]; th.style.color = "var(--fg)"; th.style.fontSize = "1.05rem"; th.style.textAlign = "left"; tr.appendChild(th);
+    cella(tr, s.puntuali + "%", colore(s.puntuali));
+    if (conLinea) cella(tr, s.oltre3 + "%");
+    cella(tr, s.oltre10 + "%", s.oltre10 >= 10 ? "male" : "");
+    if (conLinea) cella(tr, tipico(s.mediana_s));
+    cella(tr, String(s.n));
+    corpo.appendChild(tr);
+  });
+}
+function mostra(d) {
+  if (!d || !d.totale) { $("stato").textContent = "Non ci sono ancora abbastanza dati: la raccolta è appena partita."; return; }
+  $("stato").hidden = true;
+  $("totale").hidden = false;
+  $("t-p").textContent = d.totale.puntuali + "%";
+  $("t-d").textContent = "dei passaggi è puntuale (" + d.totale.n + " osservazioni in " + d.giorni + (d.giorni === 1 ? " giorno" : " giorni") +
+    "). Il 10% dei bus ha avuto più di " + Math.round(d.totale.p90_s / 60) + " minuti di ritardo.";
+  var linee = Object.keys(d.linee || {}).map(function (k) { return [k, d.linee[k]]; }).filter(function (x) { return x[1] && x[1].n >= MIN_OSS; })
+    .sort(function (a, b) { return b[1].puntuali - a[1].puntuali; });
+  if (linee.length) { $("linee").hidden = false; righe($("l-corpo"), linee, true); }
+  var fasce = Object.keys(d.fasce || {}).map(function (k) { return [k, d.fasce[k]]; }).filter(function (x) { return x[1] && x[1].n >= MIN_OSS; });
+  if (fasce.length) { $("fasce").hidden = false; righe($("f-corpo"), fasce, false); }
+  $("fonte").textContent = "Aggiornato " + new Date(d.aggiornato).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) + ". Dati: " + d.fonte;
+}
+fetch(URL_DATI, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(mostra)
+  .catch(function () { $("stato").textContent = "Non riesco a leggere le statistiche (la raccolta potrebbe non essere ancora partita)."; });
+</script>
+</body>
+</html>

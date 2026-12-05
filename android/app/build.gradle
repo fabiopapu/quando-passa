@@ -30,7 +30,7 @@ android {
 // Porta nell'APK i file della web app che stanno nella cartella principale del repo.
 def copyWeb = tasks.register('copyWeb', Copy) {
     from(rootDir.parentFile) {
-        include 'index.html', 'app.js', 'logic.js', 'orari.json', 'manifest.json', 'mappa.html', 'icon-192.png', 'icon-512.png'
+        include 'index.html', 'app.js', 'logic.js', 'orari.json', 'manifest.json', 'mappa.html', 'puntualita.html', 'icon-192.png', 'icon-512.png'
     }
     into layout.buildDirectory.dir('webassets')
 }

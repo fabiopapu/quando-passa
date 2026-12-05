@@ -35,6 +35,11 @@ button[aria-pressed="true"] { background: #0a5a2e; color: #fff; border-color: #0
   max-width: 34rem; max-height: 48vh; overflow: auto; background: var(--bg); border-radius: 10px; padding: 12px; box-shadow: 0 2px 10px #0005; display: flex; flex-direction: column; gap: 8px; }
 #pannello h2 { margin: 0; font-size: 1.15rem; }
 #pannello p { margin: 0; }
+#pannello h3 { margin: 4px 0 0; font-size: 1rem; }
+#pannello ul { margin: 0; padding-left: 1.2em; }
+#pannello li { margin: 2px 0; }
+.c-rischio, .c-persa { font-weight: 700; color: #b00020; }
+.c-limite { font-weight: 700; color: var(--warn); }
 #pannello select { font: inherit; padding: 8px; border: 2px solid var(--line); border-radius: 8px; width: 100%; background: var(--bg); color: var(--fg); }
 #pannello label { font-weight: 700; }
 [hidden] { display: none !important; }
@@ -89,6 +94,8 @@ let vehicles = dict();    // id mezzo -> {id, tripId, routeId, label, lat, lon, 
 let tripUpdates = dict();
 let liveTrips = dict();
 let openStop = null, firstFit = true;
+let haCal = false, calendario = dict(), eccezioni = dict();  // calendar.txt / calendar_dates.txt
+const MIN_CAMBIO = 3;  // minuti per cambiare bus (come nell'app degli orari)
 
 function parseCSV(text) {
   const rows = []; let row = [], cur = "", q = false;
@@ -131,8 +138,15 @@ async function loadStatic() {
     stops[s.stop_id] = { name: s.stop_name, lat: parseFloat(s.stop_lat), lon: parseFloat(s.stop_lon) };
   });
   parseCSV(await zip.file("trips.txt").async("string")).forEach(t => {
-    if (routes[t.route_id] && routes[t.route_id].arriva) trips[t.trip_id] = { route_id: t.route_id, headsign: t.trip_headsign || "" };
+    if (routes[t.route_id] && routes[t.route_id].arriva) trips[t.trip_id] = { route_id: t.route_id, headsign: t.trip_headsign || "", service: t.service_id };
   });
+
+  // giorni di servizio (se il feed li indica): servono per sapere quali corse passano davvero oggi
+  if (zip.file("calendar.txt")) { haCal = true; parseCSV(await zip.file("calendar.txt").async("string")).forEach(c => { calendario[c.service_id] = c; }); }
+  if (zip.file("calendar_dates.txt")) {
+    haCal = true;
+    parseCSV(await zip.file("calendar_dates.txt").async("string")).forEach(c => { (eccezioni[c.date] = eccezioni[c.date] || dict())[c.service_id] = c.exception_type; });
+  }
 
   // fermate e sequenza di fermate delle corse Arriva
   const lines = (await zip.file("stop_times.txt").async("string")).split("\n");
@@ -237,6 +251,7 @@ async function refresh() {
 
     $("count").textContent = seen.size + " bus in servizio, " + Object.keys(stopMarkers).length + " fermate, agg. " + new Date().toLocaleTimeString("it-IT");
     $("err").textContent = "";
+    controllaCoincidenze();
     if (firstFit && seen.size && !me) { map.fitBounds(L.featureGroup(Object.values(busMarkers)).getBounds().pad(0.2)); firstFit = false; }
   } catch (e) {
     $("err").textContent = "Errore di rete: " + e.message + " (riprovo tra poco)";
@@ -344,6 +359,106 @@ function avvisiVicini() {
   }
 }
 
+// ---------- coincidenze
+function serviceAttivo(sid, ds) {
+  if (!haCal) return true;
+  const e = (eccezioni[ds] || {})[sid];
+  if (e === "1") return true;
+  if (e === "2") return false;
+  const c = calendario[sid]; if (!c) return false;
+  if (ds < c.start_date || ds > c.end_date) return false;
+  const g = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"][new Date(+ds.slice(0, 4), +ds.slice(4, 6) - 1, +ds.slice(6, 8)).getDay()];
+  return c[g] === "1";
+}
+function giornoServizio(sd) {
+  let d = new Date();
+  if (/^\d{8}$/.test(sd || "")) d = new Date(+sd.slice(0, 4), +sd.slice(4, 6) - 1, +sd.slice(6, 8));
+  d.setHours(0, 0, 0, 0);
+  const ds = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  return { ds, base: d.getTime() / 1000 };
+}
+let depsCache = { ds: "", mappa: null };
+function partenzeDa(ds) {  // nome fermata -> [{tripId, stopId, min}] delle corse che girano quel giorno
+  if (depsCache.ds === ds && depsCache.mappa) return depsCache.mappa;
+  const m = dict();
+  Object.keys(seqs).forEach(tid => {
+    const tr = trips[tid]; if (!tr || !serviceAttivo(tr.service, ds)) return;
+    const q = seqs[tid];
+    for (let i = 0; i < q.length - 1; i++) {  // dall'ultima fermata non si parte
+      const s = stops[q[i][1]]; if (!s) continue;
+      const k = s.name.toLowerCase();
+      (m[k] = m[k] || []).push({ tripId: tid, stopId: q[i][1], min: q[i][2] });
+    }
+  });
+  depsCache = { ds, mappa: m };
+  return m;
+}
+function orarioPrevisto(tripId, stopId, base, min, partenza) {
+  const tu = tripUpdates[tripId];
+  if (tu) {
+    const u = (tu.stop_time_update || []).find(x => x.stop_id === stopId);
+    if (u) {
+      const a = u.arrival && u.arrival.time, d = u.departure && u.departure.time;
+      const t = Number(partenza ? (d || a) : (a || d));
+      if (t) return { t, live: true };
+    }
+  }
+  return { t: base + min * 60, live: false };
+}
+function statoCoincidenza(m) { return m < 0 ? "persa" : m < MIN_CAMBIO ? "rischio" : m < 5 ? "limite" : "ok"; }
+const ETICHETTA = { persa: "probabilmente persa", rischio: "a rischio", limite: "al limite", ok: "ok" };
+function coincidenze(dest, v) {
+  const g = giornoServizio(v.startDate);
+  const rec = (seqs[v.tripId] || []).find(x => x[1] === dest.id);
+  if (!rec) return null;
+  const arr = orarioPrevisto(v.tripId, dest.id, g.base, rec[2], false);
+  const out = [], adesso = Date.now() / 1000;
+  (partenzeDa(g.ds)[dest.name.toLowerCase()] || []).forEach(d => {
+    if (d.tripId === v.tripId) return;
+    const tr = trips[d.tripId]; if (tr.route_id === v.routeId) return;  // la stessa linea non è un cambio
+    const p = orarioPrevisto(d.tripId, d.stopId, g.base, d.min, true);
+    const margine = (p.t - arr.t) / 60;
+    if (margine < -10 || margine > 45 || p.t < adesso - 60) return;
+    out.push({ tripId: d.tripId, linea: (routes[tr.route_id] || {}).short || "", verso: tr.headsign || (routes[tr.route_id] || {}).long || "",
+      t: p.t, live: p.live, margine, stato: statoCoincidenza(margine) });
+  });
+  out.sort((a, b) => a.t - b.t);
+  return { arr, lista: out.slice(0, 5) };
+}
+function aggiornaCoinc() {
+  const box = $("coinc"); if (!box || !bus) return;
+  box.textContent = "";
+  if (bus.destIdx == null || bus.destIdx < 0) return;
+  const dest = bus.lista[bus.destIdx]; if (!dest) return;
+  const c = coincidenze(dest, bus.v); if (!c) return;
+  box.appendChild(el("h3", null, "Coincidenze a " + dest.name));
+  box.appendChild(el("p", "muted", "Arrivo previsto alle " + fmtTime(c.arr.t) + (c.arr.live ? " (tempo reale)" : " (da orario)")));
+  if (!c.lista.length) { box.appendChild(el("p", null, "Nessun altro bus Arriva in partenza da qui nei prossimi 45 minuti.")); return; }
+  const ul = el("ul");
+  c.lista.forEach(x => {
+    const li = el("li");
+    li.appendChild(document.createTextNode(fmtTime(x.t) + " linea " + x.linea + " verso " + x.verso + (x.live ? "" : " (da orario)") + ": "));
+    const sp = el("span", "c-" + x.stato, (x.margine >= 0 ? Math.round(x.margine) + " min per cambiare, " : "parte " + Math.round(-x.margine) + " min prima di te, ") + ETICHETTA[x.stato]);
+    li.appendChild(sp); ul.appendChild(li);
+  });
+  box.appendChild(ul);
+}
+function controllaCoincidenze() {  // a ogni aggiornamento dei dati: ridisegna e, se il viaggio è attivo, avvisa
+  aggiornaCoinc();
+  if (!bus || !bus.attivo || bus.destIdx == null || bus.destIdx < 0) return;
+  const dest = bus.lista[bus.destIdx]; if (!dest) return;
+  const c = coincidenze(dest, bus.v); if (!c) return;
+  c.lista.forEach(x => {
+    if (x.stato !== "rischio" && x.stato !== "persa") return;
+    if (bus.avvC[x.tripId] === x.stato) return;
+    bus.avvC[x.tripId] = x.stato;
+    const quando = "la linea " + x.linea + " delle " + fmtTime(x.t) + " a " + dest.name;
+    segnala(x.stato === "persa"
+      ? "Attenzione: la coincidenza per " + quando + " la perdi: parte prima del tuo arrivo previsto."
+      : "Attenzione: la coincidenza per " + quando + " è a rischio. Hai " + Math.max(0, Math.round(x.margine)) + " minuti per cambiare.", true);
+  });
+}
+
 // ---------- il tuo bus
 let bus = null;  // {v, lista, tappe, next, attivo, nativo}
 
@@ -374,7 +489,7 @@ function scegliBus(id) {
   map.closePopup();
   if (!lista) { $("avviso").textContent = "Non ho l'elenco delle fermate di questa corsa."; return; }
   if (bus && bus.attivo) fermaBus(true);
-  bus = { v, lista, tappe: [], next: 0, attivo: false, nativo: false };
+  bus = { v, lista, tappe: [], next: 0, attivo: false, nativo: false, destIdx: -1, avvC: dict() };
   disegnaPannello();
   $("annuncio").textContent = "Hai scelto la linea " + (routes[v.routeId] || {}).short + ". Scegli dove scendi e avvia gli avvisi.";
 }
@@ -392,6 +507,8 @@ function disegnaPannello() {
     const sel = el("select"); sel.id = "dest";
     const o0 = el("option", null, "Non lo so: avvisami di tutte le fermate"); o0.value = ""; sel.appendChild(o0);
     bus.lista.forEach((x, i) => { const o = el("option", null, x.name + " (" + fmtMin(x.min) + ")"); o.value = String(i); sel.appendChild(o); });
+    sel.value = bus.destIdx >= 0 ? String(bus.destIdx) : "";
+    sel.addEventListener("change", () => { bus.destIdx = sel.value === "" ? -1 : Number(sel.value); bus.avvC = dict(); aggiornaCoinc(); });
     p.appendChild(sel);
     const b = el("button", null, window.AppNativa ? "Avvia gli avvisi, anche a schermo spento" : "Avvia gli avvisi"); b.type = "button";
     b.addEventListener("click", avviaBus); p.appendChild(b);
@@ -400,6 +517,8 @@ function disegnaPannello() {
     p.appendChild(Object.assign(el("p"), { id: "stato-bus" }));
     const b = el("button", "sec", "Ferma gli avvisi"); b.type = "button"; b.addEventListener("click", () => fermaBus(false)); p.appendChild(b);
   }
+  p.appendChild(Object.assign(el("div"), { id: "coinc" }));
+  aggiornaCoinc();
   const c = el("button", "sec", "Chiudi"); c.type = "button";
   c.addEventListener("click", () => { if (bus && bus.attivo) fermaBus(false); bus = null; disegnaPannello(); });
   p.appendChild(c);
@@ -407,6 +526,7 @@ function disegnaPannello() {
 function avviaBus() {
   sblocca();
   const sel = $("dest").value, idx = sel === "" ? -1 : Number(sel);
+  bus.destIdx = idx; bus.avvC = dict();
   let lista = bus.lista.map(x => Object.assign({}, x, { ann: false, pass: false, minD: Infinity, scendi: false }));
   if (idx >= 0) { lista = lista.slice(0, idx + 1); lista[lista.length - 1].scendi = true; }
   bus.tappe = lista; bus.next = 0; bus.attivo = true;
@@ -423,6 +543,7 @@ function avviaBus() {
   }
   disegnaPannello();
   aggiornaStatoBus();
+  controllaCoincidenze();
 }
 function fermaBus(silenzioso) {
   if (!bus) return;
