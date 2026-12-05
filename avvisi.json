@@ -1,0 +1,5 @@
+{
+  "aggiornato": "2026-12-05",
+  "_come_si_usa": "Aggiungi un avviso dentro \"avvisi\". gravita: \"alta\" o \"info\". linee: elenco dei numeri di linea (vuoto = tutte). da/a: date AAAA-MM-GG (facoltative). testo: it, fr, en (almeno it).",
+  "avvisi": []
+}

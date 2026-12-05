@@ -1,6 +1,6 @@
 // Prima la rete (orari sempre aggiornati), la copia salvata se manca la connessione.
-const CACHE = "quando-passa-v6";
-const FILES = ["./", "./index.html", "./app.js", "./logic.js", "./manifest.json", "./orari.json", "./icon-192.png"];
+const CACHE = "quando-passa-v7";
+const FILES = ["./", "./index.html", "./app.js", "./logic.js", "./i18n.js", "./avvisi.js", "./servizi.js", "./manifest.json", "./orari.json", "./icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).catch(() => {})); self.skipWaiting(); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))));

@@ -2,6 +2,9 @@
 var QP = (function () {
   var GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
   var MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+  // lingua: se la pagina ha caricato i18n.js si usa quella, altrimenti italiano (anche nei test con node)
+  var L = typeof QPL !== "undefined" ? QPL : null;
+  function T(k, it, v) { return L ? L.t(k, v) : it; }
   var CAMBIO_MIN = 3, CAMBIO_MAX = 120;
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
@@ -20,8 +23,8 @@ var QP = (function () {
       if (fuori) scuola = null;
     }
     return { data: s, wd: wd, festivo: festivo, scuola: scuola, fuoriCalendario: fuori,
-      testo: GIORNI[js] + " " + d.getDate() + " " + MESI[d.getMonth()],
-      tipo: festivo ? "festivo" : (scuola === true ? "feriale, con scuole aperte" : scuola === false ? "feriale, scuole chiuse" : "feriale") };
+      testo: L ? d.toLocaleDateString(QPL.locale, { weekday: "long", day: "numeric", month: "long" }) : GIORNI[js] + " " + d.getDate() + " " + MESI[d.getMonth()],
+      tipo: festivo ? T("t_festivo", "festivo") : (scuola === true ? T("t_feriale_scuole", "feriale, con scuole aperte") : scuola === false ? T("t_feriale_chiuse", "feriale, scuole chiuse") : T("t_feriale", "feriale")) };
   }
 
   function versione(L, data) {
@@ -371,9 +374,10 @@ var QP = (function () {
   function hhmm(m) { m = ((m % 1440) + 1440) % 1440; return Math.floor(m / 60) + ":" + pad(m % 60); }
   function durata(min) {
     var h = Math.floor(min / 60), r = min % 60;
-    return (h ? (h === 1 ? "1 ora" : h + " ore") + (r ? " e " : "") : "") + (r || !h ? (r === 1 ? "1 minuto" : r + " minuti") : "");
+    return (h ? (h === 1 ? T("d_ora1", "1 ora") : T("d_ore", h + " ore", { n: h })) + (r ? T("d_e", " e ") : "") : "") +
+      (r || !h ? (r === 1 ? T("d_min1", "1 minuto") : T("d_min", r + " minuti", { n: r })) : "");
   }
-  function traQuanto(min) { return min <= 0 ? "adesso" : "tra " + durata(min); }
+  function traQuanto(min) { return min <= 0 ? T("q_adesso", "adesso") : T("q_tra", "tra " + durata(min), { d: durata(min) }); }
 
   return { prepara: prepara, pulisciNome: pulisciNome, infoGiorno: infoGiorno, versione: versione, circola: circola, partenze: partenze, viaggi: viaggi, itinerari: itinerari, collegato: collegato, cerca: cerca,
     hhmm: hhmm, durata: durata, traQuanto: traQuanto, ymd: ymd, norm: norm, corseDelGiorno: corseDelGiorno,

@@ -35,6 +35,8 @@ button[aria-pressed="true"] { background: #0a5a2e; color: #fff; border-color: #0
   max-width: 34rem; max-height: 48vh; overflow: auto; background: var(--bg); border-radius: 10px; padding: 12px; box-shadow: 0 2px 10px #0005; display: flex; flex-direction: column; gap: 8px; }
 #pannello h2 { margin: 0; font-size: 1.15rem; }
 #pannello p { margin: 0; }
+#bar select.lingua { font: inherit; min-height: 36px; border: 2px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); margin-left: auto; }
+#avs-bar { font-weight: 700; color: var(--warn); font-size: 14px; }
 #pannello h3 { margin: 4px 0 0; font-size: 1rem; }
 #pannello ul { margin: 0; padding-left: 1.2em; }
 #pannello li { margin: 2px 0; }
@@ -49,25 +51,30 @@ button[aria-pressed="true"] { background: #0a5a2e; color: #fff; border-color: #0
 <div id="map"></div>
 
 <div id="bar">
-  <div class="riga"><a href="index.html">&larr; Orari</a> <span><b>Bus Arriva</b> &middot; <span id="count">caricamento...</span></span></div>
-  <input id="q" type="search" list="stoplist" placeholder="Cerca una fermata" autocomplete="off" aria-label="Cerca una fermata">
+  <div class="riga"><a href="index.html" data-i18n="m_orari">&larr; Orari</a> <span><b>Bus Arriva</b> &middot; <span id="count" data-i18n="m_carico">caricamento...</span></span>
+    <select id="lingua" class="lingua" aria-label="Lingua / Langue / Language"><option value="it">IT</option><option value="fr">FR</option><option value="en">EN</option></select></div>
+  <input id="q" type="search" list="stoplist" placeholder="Cerca una fermata" autocomplete="off" aria-label="Cerca una fermata" data-i18n-ph="m_cerca_f" data-i18n-aria="m_cerca_f">
   <datalist id="stoplist"></datalist>
   <div class="riga">
-    <button type="button" id="b-segui" class="sec" aria-pressed="false">Seguimi sulla mappa</button>
+    <button type="button" id="b-segui" class="sec" aria-pressed="false" data-i18n="m_segui">Seguimi sulla mappa</button>
     <button type="button" id="b-avvisi" class="sec" aria-pressed="false">Avvisi fermate vicine: spenti</button>
   </div>
   <div id="avviso" role="status"></div>
+  <div id="avs-bar"></div>
   <div id="err"></div>
-  <div class="muted">Dati: BusOne (busone.app) e SIT Vallée. Mappa &copy; OpenStreetMap</div>
 </div>
 
 <section id="pannello" hidden aria-label="Il tuo bus"></section>
 <div id="annuncio" class="sr" role="status" aria-live="polite"></div>
 
+<script src="i18n.js?v=20261205"></script>
+<script src="avvisi.js?v=20261205"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 "use strict";
+const T = QPL.t;
+QPL.apply(); document.title = T("m_titolo");
 const BASE = "https://proxy.busone.app/aosta/";
 const ARRIVA_COLOR = "006F7B";
 const REFRESH_MS = 15000;
@@ -79,7 +86,7 @@ function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.c
 // ---------- mappa
 const map = L.map("map", { preferCanvas: true, zoomControl: false }).setView([45.74, 7.32], 10);
 L.control.zoom({ position: "bottomright" }).addTo(map);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors &middot; Dati: <a href=\"https://busone.app\">BusOne</a> / SIT Vallée" }).addTo(map);
 
 // ---------- dati
 let routes = dict();      // route_id -> {short, long, arriva}
@@ -93,10 +100,12 @@ let busMarkers = dict();
 let vehicles = dict();    // id mezzo -> {id, tripId, routeId, label, lat, lon, bearing, startDate, startTime}
 let tripUpdates = dict();
 let liveTrips = dict();
-let openStop = null, firstFit = true;
+let openStop = null, firstFit = true, ultimoOk = "";
 let haCal = false, calendario = dict(), eccezioni = dict();  // calendar.txt / calendar_dates.txt
 const MIN_CAMBIO = 3;  // minuti per cambiare bus (come nell'app degli orari)
 
+// i popup si aprono sotto la barra in alto, non dietro
+function popupOpts(o) { return Object.assign({ autoPanPaddingTopLeft: [10, ($("bar").offsetHeight || 150) + 12], autoPanPaddingBottomRight: [10, 10] }, o || {}); }
 function parseCSV(text) {
   const rows = []; let row = [], cur = "", q = false;
   for (let i = 0; i < text.length; i++) {
@@ -119,7 +128,7 @@ function minuti(hms) {
   if (p.length < 2) return NaN;
   return Number(p[0]) * 60 + Number(p[1]) + Number(p[2] || 0) / 60;
 }
-function fmtTime(ts) { return new Date(Number(ts) * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); }
+function fmtTime(ts) { return new Date(Number(ts) * 1000).toLocaleTimeString(QPL.locale, { hour: "2-digit", minute: "2-digit" }); }
 function fmtMin(m) { m = ((Math.round(m) % 1440) + 1440) % 1440; return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0"); }
 
 async function loadStatic() {
@@ -174,7 +183,7 @@ function drawStops() {
     names.add(s.name);
     stopList.push({ id, name: s.name, lat: s.lat, lon: s.lon });
     const m = L.circleMarker([s.lat, s.lon], { radius: 5, color: "#fff", weight: 1.5, fillColor: "#e07b00", fillOpacity: 1 }).addTo(map);
-    m.bindPopup(() => stopHtml(id), { maxWidth: 320 });
+    m.bindPopup(() => stopHtml(id), popupOpts({ maxWidth: 320 }));
     m.on("popupopen", () => { openStop = id; });
     m.on("popupclose", () => { if (openStop === id) openStop = null; });
     stopMarkers[id] = m;
@@ -200,13 +209,13 @@ function arrivalsFor(stopId) {
 function stopHtml(stopId) {
   const s = stops[stopId], now = Date.now() / 1000, list = arrivalsFor(stopId);
   let h = `<div class="popup"><b>${esc(s ? s.name : stopId)}</b>`;
-  if (!list.length) h += `<div class="muted">Nessun passaggio Arriva previsto nei dati live.</div>`;
+  if (!list.length) h += `<div class="muted">${esc(T("m_nessun_pass"))}</div>`;
   else h += "<table>" + list.map(a => {
     const r = routes[a.trip.route_id], mins = Math.max(0, Math.round((a.t - now) / 60));
-    const live = liveTrips[a.tripId] ? ` <span class="live">in viaggio</span>` : "";
-    return `<tr><td class="min">${mins <= 0 ? "ora" : mins + " min"}</td><td>${fmtTime(a.t)} &middot; linea <b>${esc(r.short || "")}</b> ${esc(a.trip.headsign || r.long || "")}${live}</td></tr>`;
+    const live = liveTrips[a.tripId] ? ` <span class="live">${T("m_in_viaggio")}</span>` : "";
+    return `<tr><td class="min">${mins <= 0 ? T("m_ora") : T("m_min", { n: mins })}</td><td>${fmtTime(a.t)} &middot; ${T("m_linea")} <b>${esc(r.short || "")}</b> ${esc(a.trip.headsign || r.long || "")}${live}</td></tr>`;
   }).join("") + "</table>";
-  return h + `<div class="muted">Aggiornato ${new Date().toLocaleTimeString("it-IT")}</div></div>`;
+  return h + `<div class="muted">${esc(T("m_agg", { h: new Date().toLocaleTimeString(QPL.locale) }))}</div></div>`;
 }
 function nextStopsHtml(tripId) {
   const tu = tripUpdates[tripId]; if (!tu) return "";
@@ -238,23 +247,24 @@ async function refresh() {
       vehicles[id] = { id, tripId: v.trip.trip_id, routeId: v.trip.route_id, label: (v.vehicle && v.vehicle.label) || id,
         lat: v.position.latitude, lon: v.position.longitude, bearing: v.position.bearing, startDate: v.trip.start_date || "", startTime: v.trip.start_time || "" };
       const trip = trips[v.trip.trip_id];
-      const html = `<div class="popup"><b>Linea ${esc(route.short || "")}</b> ${esc((trip && trip.headsign) || route.long || "")}<br>` +
-        `Mezzo ${esc(vehicles[id].label)} &middot; partito alle ${esc((v.trip.start_time || "").slice(0, 5))}<br>Aggiornato ${fmtTime(v.timestamp)}` +
-        `${nextStopsHtml(v.trip.trip_id)}<button type="button" class="pbtn" data-v="${esc(id)}">Sono su questo bus</button></div>`;
+      const html = `<div class="popup"><b>${esc(T("m_linea_h", { l: route.short || "" }))}</b> ${esc((trip && trip.headsign) || route.long || "")}<br>` +
+        `${esc(T("m_mezzo", { m: vehicles[id].label, h: (v.trip.start_time || "").slice(0, 5) }))}<br>${esc(T("m_agg", { h: fmtTime(v.timestamp) }))}` +
+        `${nextStopsHtml(v.trip.trip_id)}<button type="button" class="pbtn" data-v="${esc(id)}">${esc(T("m_sono_su"))}</button></div>`;
       const pos = [v.position.latitude, v.position.longitude];
       if (busMarkers[id]) busMarkers[id].setLatLng(pos).setPopupContent(html);
       else busMarkers[id] = L.marker(pos, { zIndexOffset: 1000,
-        icon: L.divIcon({ className: "", html: `<div class="bus">${esc(route.short || "B")}</div>`, iconSize: [28, 28] }) }).bindPopup(html).addTo(map);
+        icon: L.divIcon({ className: "", html: `<div class="bus">${esc(route.short || "B")}</div>`, iconSize: [28, 28] }) }).bindPopup(html, popupOpts()).addTo(map);
     });
     Object.keys(busMarkers).forEach(id => { if (!seen.has(id)) { map.removeLayer(busMarkers[id]); delete busMarkers[id]; } });
     if (openStop && stopMarkers[openStop] && stopMarkers[openStop].isPopupOpen()) stopMarkers[openStop].setPopupContent(stopHtml(openStop));
 
-    $("count").textContent = seen.size + " bus in servizio, " + Object.keys(stopMarkers).length + " fermate, agg. " + new Date().toLocaleTimeString("it-IT");
+    ultimoOk = new Date().toLocaleTimeString(QPL.locale, { hour: "2-digit", minute: "2-digit" });
+    $("count").textContent = T("m_conta", { b: seen.size, f: Object.keys(stopMarkers).length, h: new Date().toLocaleTimeString(QPL.locale) });
     $("err").textContent = "";
     controllaCoincidenze();
     if (firstFit && seen.size && !me) { map.fitBounds(L.featureGroup(Object.values(busMarkers)).getBounds().pad(0.2)); firstFit = false; }
   } catch (e) {
-    $("err").textContent = "Errore di rete: " + e.message + " (riprovo tra poco)";
+    $("err").textContent = ultimoOk ? T("m_rete_err", { e: e.message, h: ultimoOk }) : T("m_rete_err0", { e: e.message });
   }
 }
 
@@ -289,7 +299,7 @@ function beep(n) {
 }
 function segnala(testo, forte) {
   beep(forte ? 3 : 2);
-  try { if ("speechSynthesis" in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(testo); u.lang = "it-IT"; speechSynthesis.speak(u); } } catch (e) {}
+  try { if ("speechSynthesis" in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(testo); u.lang = QPL.locale; speechSynthesis.speak(u); } } catch (e) {}
   try { if (navigator.vibrate) navigator.vibrate(forte ? [300, 120, 300, 120, 300] : [200]); } catch (e) {}
   $("avviso").textContent = testo;
   const a = $("annuncio"); a.textContent = ""; setTimeout(() => { a.textContent = testo; }, 60);
@@ -302,9 +312,9 @@ let giaAvvisate = new Map();  // nome fermata -> fermata, finché non ti allonta
 
 function startGeo() {
   if (watchId !== null) return;
-  if (!navigator.geolocation) { $("err").textContent = "Questo dispositivo non fornisce la posizione."; return; }
+  if (!navigator.geolocation) { $("err").textContent = T("m_no_pos"); return; }
   watchId = navigator.geolocation.watchPosition(onFix, e => {
-    $("err").textContent = e.code === 1 ? "Non posso leggere la posizione: controlla il permesso di posizione." : "Posizione non disponibile al momento.";
+    $("err").textContent = e.code === 1 ? T("m_perm") : T("m_pos_nd");
   }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 }
 function stopGeoSeInutile() {
@@ -327,7 +337,7 @@ function onFix(pos) {
   else {
     meCerchio = L.circle([n.lat, n.lon], { radius: Math.max(n.acc || 0, 5), color: "#1a5fd0", weight: 1, fillOpacity: 0.12 }).addTo(map);
     meMarker = L.circleMarker([n.lat, n.lon], { radius: 8, color: "#fff", weight: 3, fillColor: "#1a5fd0", fillOpacity: 1 }).addTo(map);
-    meMarker.bindPopup("Sei qui");
+    meMarker.bindPopup(T("m_seiqui"));
     if (!segui) map.setView([n.lat, n.lon], Math.max(map.getZoom(), 14));
     firstFit = false;
   }
@@ -355,7 +365,7 @@ function avvisiVicini() {
   }
   if (meglio) {
     giaAvvisate.set(meglio.name, meglio);
-    segnala("Fermata " + meglio.name + ", tra " + Math.round(dMeglio / 10) * 10 + " metri.", false);
+    segnala(T("m_vicina", { n: meglio.name, m: Math.round(dMeglio / 10) * 10 }), false);
   }
 }
 
@@ -406,7 +416,7 @@ function orarioPrevisto(tripId, stopId, base, min, partenza) {
   return { t: base + min * 60, live: false };
 }
 function statoCoincidenza(m) { return m < 0 ? "persa" : m < MIN_CAMBIO ? "rischio" : m < 5 ? "limite" : "ok"; }
-const ETICHETTA = { persa: "probabilmente persa", rischio: "a rischio", limite: "al limite", ok: "ok" };
+const ETICHETTA = { persa: "m_c_persa", rischio: "m_c_rischio", limite: "m_c_limite", ok: "m_c_ok" };
 function coincidenze(dest, v) {
   const g = giornoServizio(v.startDate);
   const rec = (seqs[v.tripId] || []).find(x => x[1] === dest.id);
@@ -431,14 +441,14 @@ function aggiornaCoinc() {
   if (bus.destIdx == null || bus.destIdx < 0) return;
   const dest = bus.lista[bus.destIdx]; if (!dest) return;
   const c = coincidenze(dest, bus.v); if (!c) return;
-  box.appendChild(el("h3", null, "Coincidenze a " + dest.name));
-  box.appendChild(el("p", "muted", "Arrivo previsto alle " + fmtTime(c.arr.t) + (c.arr.live ? " (tempo reale)" : " (da orario)")));
-  if (!c.lista.length) { box.appendChild(el("p", null, "Nessun altro bus Arriva in partenza da qui nei prossimi 45 minuti.")); return; }
+  box.appendChild(el("h3", null, T("m_c_t", { n: dest.name })));
+  box.appendChild(el("p", "muted", T("m_c_arr", { h: fmtTime(c.arr.t) }) + T(c.arr.live ? "m_c_live" : "m_c_prog")));
+  if (!c.lista.length) { box.appendChild(el("p", null, T("m_c_nessuna"))); return; }
   const ul = el("ul");
   c.lista.forEach(x => {
     const li = el("li");
-    li.appendChild(document.createTextNode(fmtTime(x.t) + " linea " + x.linea + " verso " + x.verso + (x.live ? "" : " (da orario)") + ": "));
-    const sp = el("span", "c-" + x.stato, (x.margine >= 0 ? Math.round(x.margine) + " min per cambiare, " : "parte " + Math.round(-x.margine) + " min prima di te, ") + ETICHETTA[x.stato]);
+    li.appendChild(document.createTextNode(T("m_c_riga", { h: fmtTime(x.t), l: x.linea, v: x.verso, p: x.live ? "" : T("m_c_prog") })));
+    const sp = el("span", "c-" + x.stato, (x.margine >= 0 ? T("m_c_marg", { n: Math.round(x.margine) }) : T("m_c_prima", { n: Math.round(-x.margine) })) + T(ETICHETTA[x.stato]));
     li.appendChild(sp); ul.appendChild(li);
   });
   box.appendChild(ul);
@@ -452,10 +462,8 @@ function controllaCoincidenze() {  // a ogni aggiornamento dei dati: ridisegna e
     if (x.stato !== "rischio" && x.stato !== "persa") return;
     if (bus.avvC[x.tripId] === x.stato) return;
     bus.avvC[x.tripId] = x.stato;
-    const quando = "la linea " + x.linea + " delle " + fmtTime(x.t) + " a " + dest.name;
-    segnala(x.stato === "persa"
-      ? "Attenzione: la coincidenza per " + quando + " la perdi: parte prima del tuo arrivo previsto."
-      : "Attenzione: la coincidenza per " + quando + " è a rischio. Hai " + Math.max(0, Math.round(x.margine)) + " minuti per cambiare.", true);
+    const v = { l: x.linea, h: fmtTime(x.t), n: dest.name, m: Math.max(0, Math.round(x.margine)) };
+    segnala(T(x.stato === "persa" ? "m_c_avv_persa" : "m_c_avv_rischio", v), true);
   });
 }
 
@@ -487,39 +495,40 @@ function scegliBus(id) {
   const v = vehicles[id]; if (!v) return;
   const lista = tappeDelBus(v);
   map.closePopup();
-  if (!lista) { $("avviso").textContent = "Non ho l'elenco delle fermate di questa corsa."; return; }
+  if (!lista) { $("avviso").textContent = T("m_no_elenco"); return; }
   if (bus && bus.attivo) fermaBus(true);
   bus = { v, lista, tappe: [], next: 0, attivo: false, nativo: false, destIdx: -1, avvC: dict() };
   disegnaPannello();
-  $("annuncio").textContent = "Hai scelto la linea " + (routes[v.routeId] || {}).short + ". Scegli dove scendi e avvia gli avvisi.";
+  $("annuncio").textContent = T("m_scelto", { l: (routes[v.routeId] || {}).short });
 }
 function disegnaPannello() {
   const p = $("pannello"); p.textContent = "";
   if (!bus) { p.hidden = true; return; }
   p.hidden = false;
   const r = routes[bus.v.routeId] || {}, trip = trips[bus.v.tripId] || {};
-  p.appendChild(el("h2", null, "Sei sulla linea " + (r.short || "") + ", mezzo " + bus.v.label));
-  p.appendChild(el("p", null, "Verso " + (trip.headsign || r.long || "")));
+  p.appendChild(el("h2", null, T("m_sei_linea", { l: r.short || "", m: bus.v.label })));
+  p.appendChild(el("p", null, T("m_verso", { v: trip.headsign || r.long || "" })));
+  QPAvvisi.perLinea(avvisiAttivi, r.short).forEach(a => p.appendChild(el("p", "c-rischio", T(a.gravita === "alta" ? "av_gravi" : "av_info") + ": " + QPAvvisi.testo(a))));
   const prossime = bus.lista.slice(0, 5).map(x => x.name + " (" + fmtMin(x.min) + ")").join(", ");
-  p.appendChild(el("p", "muted", "Prossime fermate: " + prossime + (bus.lista.length > 5 ? "..." : "")));
+  p.appendChild(el("p", "muted", T("m_prossime", { l: prossime + (bus.lista.length > 5 ? "..." : "") })));
   if (!bus.attivo) {
-    const lab = el("label", null, "Dove scendi?"); lab.setAttribute("for", "dest"); p.appendChild(lab);
+    const lab = el("label", null, T("m_dove")); lab.setAttribute("for", "dest"); p.appendChild(lab);
     const sel = el("select"); sel.id = "dest";
-    const o0 = el("option", null, "Non lo so: avvisami di tutte le fermate"); o0.value = ""; sel.appendChild(o0);
+    const o0 = el("option", null, T("m_nonlo")); o0.value = ""; sel.appendChild(o0);
     bus.lista.forEach((x, i) => { const o = el("option", null, x.name + " (" + fmtMin(x.min) + ")"); o.value = String(i); sel.appendChild(o); });
     sel.value = bus.destIdx >= 0 ? String(bus.destIdx) : "";
     sel.addEventListener("change", () => { bus.destIdx = sel.value === "" ? -1 : Number(sel.value); bus.avvC = dict(); aggiornaCoinc(); });
     p.appendChild(sel);
-    const b = el("button", null, window.AppNativa ? "Avvia gli avvisi, anche a schermo spento" : "Avvia gli avvisi"); b.type = "button";
+    const b = el("button", null, T(window.AppNativa ? "m_avvia_nat" : "m_avvia")); b.type = "button";
     b.addEventListener("click", avviaBus); p.appendChild(b);
   } else {
-    p.appendChild(el("p", null, bus.nativo ? "Avvisi attivi, anche con lo schermo spento. Li senti a voce." : "Avvisi attivi: tieni aperta l'app per sentirli."));
+    p.appendChild(el("p", null, T(bus.nativo ? "m_att_nat" : "m_att_web")));
     p.appendChild(Object.assign(el("p"), { id: "stato-bus" }));
-    const b = el("button", "sec", "Ferma gli avvisi"); b.type = "button"; b.addEventListener("click", () => fermaBus(false)); p.appendChild(b);
+    const b = el("button", "sec", T("m_ferma")); b.type = "button"; b.addEventListener("click", () => fermaBus(false)); p.appendChild(b);
   }
   p.appendChild(Object.assign(el("div"), { id: "coinc" }));
   aggiornaCoinc();
-  const c = el("button", "sec", "Chiudi"); c.type = "button";
+  const c = el("button", "sec", T("chiudi")); c.type = "button";
   c.addEventListener("click", () => { if (bus && bus.attivo) fermaBus(false); bus = null; disegnaPannello(); });
   p.appendChild(c);
 }
@@ -535,7 +544,9 @@ function avviaBus() {
     const sd = bus.v.startDate, g = /^\d{8}$/.test(sd) ? new Date(+sd.slice(0, 4), +sd.slice(4, 6) - 1, +sd.slice(6, 8)) : new Date();
     g.setHours(0, 0, 0, 0);
     const r = routes[bus.v.routeId] || {};
-    window.AppNativa.avviaViaggio(JSON.stringify({ linea: "Linea " + (r.short || ""), giorno: g.getTime(), inCorso: true,
+    const frasi = { statoGps: T("n_gps"), statoOrario: T("n_orario") };
+    ["titolo", "termina", "attivi", "avviato", "nogps", "trovate", "dest", "scendi", "prossima", "succ", "arrivato"].forEach(k => { frasi[k] = T("n_" + k); });
+    window.AppNativa.avviaViaggio(JSON.stringify({ linea: T("linea") + " " + (r.short || ""), giorno: g.getTime(), inCorso: true, lang: QPL.lang, frasi,
       tappe: lista.map(x => ({ n: x.name, t: x.min, s: x.scendi, la: x.lat, lo: x.lon })) }));
     bus.nativo = true;
   } else {
@@ -550,12 +561,12 @@ function fermaBus(silenzioso) {
   if (bus.nativo && window.AppNativa) window.AppNativa.fermaViaggio();
   bus.attivo = false; bus.nativo = false;
   stopGeoSeInutile();
-  if (!silenzioso) { disegnaPannello(); $("avviso").textContent = "Avvisi fermati."; }
+  if (!silenzioso) { disegnaPannello(); $("avviso").textContent = T("m_fermati"); }
 }
 function aggiornaStatoBus() {
   const e = $("stato-bus"); if (!e || !bus) return;
   const t = bus.tappe[bus.next];
-  e.textContent = bus.nativo ? "" : (t ? "Prossima fermata: " + t.name + " (" + fmtMin(t.min) + ")" : "Sei arrivato.");
+  e.textContent = bus.nativo ? "" : (t ? T("m_prox_stato", { n: t.name, h: fmtMin(t.min) }) : T("m_arrivato"));
 }
 function annunciaBus(k) {
   const b = bus;
@@ -563,10 +574,10 @@ function annunciaBus(k) {
   b.next = k;
   const t = b.tappe[k]; t.ann = true;
   let s;
-  if (k === b.tappe.length - 1 && t.scendi) s = "Prossima fermata, la tua destinazione: " + t.name + ". Preparati a scendere.";
-  else if (t.scendi) s = "Prossima fermata: " + t.name + ". Qui devi scendere.";
-  else s = "Prossima fermata: " + t.name + ".";
-  if (!t.scendi && k + 1 < b.tappe.length && b.tappe[k + 1].scendi) s += " La successiva è dove scendi: " + b.tappe[k + 1].name + ".";
+  if (k === b.tappe.length - 1 && t.scendi) s = T("n_dest", { n: t.name });
+  else if (t.scendi) s = T("n_scendi", { n: t.name });
+  else s = T("n_prossima", { n: t.name });
+  if (!t.scendi && k + 1 < b.tappe.length && b.tappe[k + 1].scendi) s += " " + T("n_succ", { n: b.tappe[k + 1].name });
   segnala(s, t.scendi);
   aggiornaStatoBus();
 }
@@ -594,13 +605,15 @@ $("b-segui").addEventListener("click", () => {
   segui = !segui; $("b-segui").setAttribute("aria-pressed", String(segui));
   if (segui) { startGeo(); if (me) map.setView([me.lat, me.lon], Math.max(map.getZoom(), 15)); } else stopGeoSeInutile();
 });
+function etichettaAvvisi() { $("b-avvisi").textContent = T("m_avvisi", { s: T(avvisiLiberi ? "m_acc" : "m_spe") }); }
+etichettaAvvisi();
 $("b-avvisi").addEventListener("click", () => {
   avvisiLiberi = !avvisiLiberi;
   $("b-avvisi").setAttribute("aria-pressed", String(avvisiLiberi));
-  $("b-avvisi").textContent = "Avvisi fermate vicine: " + (avvisiLiberi ? "accesi" : "spenti");
+  etichettaAvvisi();
   if (avvisiLiberi) {
     sblocca(); giaAvvisate = new Map(); startGeo(); beep(1);
-    $("annuncio").textContent = "Avvisi accesi. Ti avviso con un suono e a voce quando stai per arrivare a una fermata. Tieni aperta l'app.";
+    $("annuncio").textContent = T("m_avvisi_on");
   } else stopGeoSeInutile();
 });
 $("q").addEventListener("change", ev => {
@@ -609,8 +622,14 @@ $("q").addEventListener("change", ev => {
   if (id) { map.setView([stops[id].lat, stops[id].lon], 16); stopMarkers[id].openPopup(); }
 });
 
+let avvisiAttivi = [];
+QPAvvisi.carica((lista, offline) => {
+  avvisiAttivi = lista;
+  $("avs-bar").textContent = lista.length ? lista.map(a => T(a.gravita === "alta" ? "av_gravi" : "av_info") + ": " + QPAvvisi.testo(a)).join(" · ") : "";
+  if (lista.length) { const a = $("annuncio"); setTimeout(() => { a.textContent = T("av_banner", { n: lista.length }); }, 300); }
+});
 (async () => {
-  try { await loadStatic(); } catch (e) { $("err").textContent = "Impossibile leggere linee e fermate: " + e.message; }
+  try { await loadStatic(); } catch (e) { $("err").textContent = T("m_no_static", { e: e.message }); }
   await refresh();
   setInterval(refresh, REFRESH_MS);
 })();

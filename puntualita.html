@@ -29,36 +29,38 @@ th { font-size: .95rem; color: var(--muted); }
 </head>
 <body>
 <main>
-  <p><a href="index.html">&larr; Orari</a></p>
-  <h1>Quanto sono puntuali i bus Arriva?</h1>
-  <p class="muted">Calcolato confrontando l'orario programmato con quello previsto dai dati in tempo reale, raccolti ogni 10 minuti. Un bus è puntuale se passa da 1 minuto prima a 3 minuti dopo l'orario.</p>
-  <p id="stato" class="box" role="status">Carico le statistiche…</p>
+  <p><a href="index.html" data-i18n="m_orari">&larr; Orari</a> <select id="lingua" class="lingua" aria-label="Lingua / Langue / Language"><option value="it">IT</option><option value="fr">FR</option><option value="en">EN</option></select></p>
+  <h1 data-i18n="p_h1">Quanto sono puntuali i bus Arriva?</h1>
+  <p class="muted" data-i18n="p_intro">Calcolato confrontando l'orario programmato con quello previsto dai dati in tempo reale, raccolti ogni 10 minuti. Un bus è puntuale se passa da 1 minuto prima a 3 minuti dopo l'orario.</p>
+  <p id="stato" class="box" role="status" data-i18n="p_carico">Carico le statistiche…</p>
   <section id="totale" class="box" hidden aria-labelledby="t-t">
-    <h2 id="t-t">In generale</h2>
+    <h2 id="t-t" data-i18n="p_gen">In generale</h2>
     <p><span class="grande" id="t-p"></span> <span id="t-d"></span></p>
   </section>
   <section id="linee" hidden aria-labelledby="l-t">
-    <h2 id="l-t">Per linea</h2>
-    <div class="tab"><table><caption class="muted" style="text-align:left;padding-bottom:6px">Dal più al meno puntuale (almeno 10 osservazioni)</caption>
-      <thead><tr><th scope="col">Linea</th><th scope="col">Puntuali</th><th scope="col">Oltre 3 min</th><th scope="col">Oltre 10 min</th><th scope="col">Ritardo tipico</th><th scope="col">Dati</th></tr></thead>
+    <h2 id="l-t" data-i18n="p_per_linea">Per linea</h2>
+    <div class="tab"><table><caption class="muted" style="text-align:left;padding-bottom:6px" data-i18n="p_cap">Dal più al meno puntuale (almeno 10 osservazioni)</caption>
+      <thead><tr><th scope="col" data-i18n="p_c_linea">Linea</th><th scope="col" data-i18n="p_c_punt">Puntuali</th><th scope="col" data-i18n="p_c_3">Oltre 3 min</th><th scope="col" data-i18n="p_c_10">Oltre 10 min</th><th scope="col" data-i18n="p_c_tip">Ritardo tipico</th><th scope="col" data-i18n="p_c_dati">Dati</th></tr></thead>
       <tbody id="l-corpo"></tbody></table></div>
   </section>
   <section id="fasce" hidden aria-labelledby="f-t">
-    <h2 id="f-t">Per fascia oraria</h2>
+    <h2 id="f-t" data-i18n="p_per_fascia">Per fascia oraria</h2>
     <div class="tab"><table>
-      <thead><tr><th scope="col">Fascia</th><th scope="col">Puntuali</th><th scope="col">Oltre 10 min</th><th scope="col">Dati</th></tr></thead>
+      <thead><tr><th scope="col" data-i18n="p_c_fascia">Fascia</th><th scope="col" data-i18n="p_c_punt">Puntuali</th><th scope="col" data-i18n="p_c_10">Oltre 10 min</th><th scope="col" data-i18n="p_c_dati">Dati</th></tr></thead>
       <tbody id="f-corpo"></tbody></table></div>
   </section>
   <p class="muted" id="fonte"></p>
-  <p class="muted">Sono stime fatte con dati non ufficiali: più osservazioni ci sono, più sono affidabili. Non sono un dato Arriva.</p>
+  <p class="muted" data-i18n="p_stime">Sono stime fatte con dati non ufficiali: più osservazioni ci sono, più sono affidabili. Non sono un dato Arriva.</p>
 </main>
+<script src="i18n.js?v=20261205"></script>
 <script>
 "use strict";
+QPL.apply(); document.title = QPL.t("p_titolo");
 var URL_DATI = "https://raw.githubusercontent.com/fabiopapu/quando-passa/dati-puntualita/riepilogo.json";
 var MIN_OSS = 10;
 function $(i) { return document.getElementById(i); }
 function cella(tr, testo, cls) { var td = document.createElement("td"); td.textContent = testo; if (cls) td.className = cls; tr.appendChild(td); return td; }
-function tipico(s) { var m = Math.round(s / 60); return m <= 0 ? (m < 0 ? Math.abs(m) + " min prima" : "in orario") : "+" + m + " min"; }
+function tipico(s) { var m = Math.round(s / 60); return m <= 0 ? (m < 0 ? QPL.t("p_prima", { n: Math.abs(m) }) : QPL.t("p_orario")) : "+" + m + " min"; }
 function colore(p) { return p < 60 ? "male" : p < 80 ? "med" : ""; }
 function righe(corpo, dati, conLinea) {
   corpo.textContent = "";
@@ -74,21 +76,21 @@ function righe(corpo, dati, conLinea) {
   });
 }
 function mostra(d) {
-  if (!d || !d.totale) { $("stato").textContent = "Non ci sono ancora abbastanza dati: la raccolta è appena partita."; return; }
+  if (!d || !d.totale) { $("stato").textContent = QPL.t("p_pochi"); return; }
   $("stato").hidden = true;
   $("totale").hidden = false;
   $("t-p").textContent = d.totale.puntuali + "%";
-  $("t-d").textContent = "dei passaggi è puntuale (" + d.totale.n + " osservazioni in " + d.giorni + (d.giorni === 1 ? " giorno" : " giorni") +
-    "). Il 10% dei bus ha avuto più di " + Math.round(d.totale.p90_s / 60) + " minuti di ritardo.";
+  $("t-d").textContent = QPL.t("p_gen_d", { n: d.totale.n, g: d.giorni, m: Math.round(d.totale.p90_s / 60) });
+  var fasceNome = { "mattina (5-9)": "p_f_mat", "giorno (9-16)": "p_f_gio", "sera (16-20)": "p_f_ser", "notte (20-5)": "p_f_not" };
   var linee = Object.keys(d.linee || {}).map(function (k) { return [k, d.linee[k]]; }).filter(function (x) { return x[1] && x[1].n >= MIN_OSS; })
     .sort(function (a, b) { return b[1].puntuali - a[1].puntuali; });
   if (linee.length) { $("linee").hidden = false; righe($("l-corpo"), linee, true); }
-  var fasce = Object.keys(d.fasce || {}).map(function (k) { return [k, d.fasce[k]]; }).filter(function (x) { return x[1] && x[1].n >= MIN_OSS; });
+  var fasce = Object.keys(d.fasce || {}).map(function (k) { return [fasceNome[k] ? QPL.t(fasceNome[k]) : k, d.fasce[k]]; }).filter(function (x) { return x[1] && x[1].n >= MIN_OSS; });
   if (fasce.length) { $("fasce").hidden = false; righe($("f-corpo"), fasce, false); }
-  $("fonte").textContent = "Aggiornato " + new Date(d.aggiornato).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) + ". Dati: " + d.fonte;
+  $("fonte").textContent = QPL.t("p_agg", { d: new Date(d.aggiornato).toLocaleString(QPL.locale, { dateStyle: "short", timeStyle: "short" }), f: d.fonte });
 }
 fetch(URL_DATI, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(mostra)
-  .catch(function () { $("stato").textContent = "Non riesco a leggere le statistiche (la raccolta potrebbe non essere ancora partita)."; });
+  .catch(function () { $("stato").textContent = QPL.t("p_errore"); });
 </script>
 </body>
 </html>

@@ -36,6 +36,9 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 1.6rem; line-height
 p { margin: 0; }
 .sub, .muted { color: var(--muted); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+.lingua-box { flex-direction: row; align-items: center; gap: 10px; }
+.lingua-box select { width: auto; min-height: 44px; }
+.avs { margin: 0; padding-left: 1.2em; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 label { font-weight: 700; font-size: 1.05rem; }
@@ -80,67 +83,88 @@ details.alert p { margin-top: 8px; }
 <main>
   <header>
     <h1>Quando <span>Passa</span></h1>
-    <p class="sub">Bus Arriva: scrivi da dove parti e dove vuoi arrivare.</p>
+    <p class="sub" data-i18n="s_sub">Bus Arriva: scrivi da dove parti e dove vuoi arrivare.</p>
+    <p class="field lingua-box"><label for="lingua" data-i18n="s_lingua">Lingua</label>
+      <select id="lingua" class="lingua"><option value="it">Italiano</option><option value="fr">Français</option><option value="en">English</option></select></p>
   </header>
 
   <section id="installa" class="box" hidden aria-labelledby="inst-t">
-    <h2 id="inst-t">Installa l'app</h2>
-    <p id="installa-aiuto">Mettila nella schermata Home come una normale app: si apre più in fretta e funziona anche senza connessione.</p>
-    <div class="row"><button type="button" id="installa-btn">Installa l'app</button></div>
+    <h2 id="inst-t" data-i18n="s_inst_t">Installa l'app</h2>
+    <p id="installa-aiuto" data-i18n="s_inst_p">Mettila nella schermata Home come una normale app: si apre più in fretta e funziona anche senza connessione.</p>
+    <div class="row"><button type="button" id="installa-btn" data-i18n="s_inst_b">Installa l'app</button></div>
   </section>
 
   <section id="mappa-live" class="box" aria-labelledby="mappa-t">
-    <h2 id="mappa-t">Bus in tempo reale</h2>
-    <p>Guarda dove sono i bus Arriva adesso, con le loro fermate. Puoi attivare un suono e una voce che ti avvisano poco prima di arrivare a una fermata.</p>
-    <div class="row"><a class="pulsante" href="mappa.html">Apri la mappa dei bus</a></div>
+    <h2 id="mappa-t" data-i18n="s_mappa_t">Bus in tempo reale</h2>
+    <p data-i18n="s_mappa_p">Guarda dove sono i bus Arriva adesso, con le loro fermate. Puoi attivare un suono e una voce che ti avvisano poco prima di arrivare a una fermata.</p>
+    <div class="row"><a class="pulsante" href="mappa.html" data-i18n="s_mappa_b">Apri la mappa dei bus</a></div>
   </section>
 
   <section id="viaggio" class="box" hidden aria-labelledby="viaggio-t">
-    <h2 id="viaggio-t">Viaggio in corso</h2>
+    <h2 id="viaggio-t" data-i18n="s_viaggio_t">Viaggio in corso</h2>
     <p id="viaggio-stato"></p>
-    <div class="row"><button type="button" class="sec" id="viaggio-stop">Termina il viaggio</button></div>
+    <div class="row"><button type="button" class="sec" id="viaggio-stop" data-i18n="s_viaggio_stop">Termina il viaggio</button></div>
   </section>
 
-  <p id="caricamento" class="box">Carico gli orari…</p>
+  <section id="avvisi-servizio" class="box" hidden aria-labelledby="avs-t">
+    <h2 id="avs-t" data-i18n="av_t">Avvisi di servizio</h2>
+    <ul id="avs-lista" class="avs"></ul>
+    <p class="muted" id="avs-off"></p>
+    <p class="muted"><span data-i18n="av_ufficiali">Controlla anche le fonti ufficiali:</span>
+      <a href="https://www.stradeanas.it/" target="_blank" rel="noopener" data-i18n="av_link_strade">Viabilità e strade chiuse (ANAS)</a> ·
+      <a href="https://www.regione.vda.it/MappeNeve/default_e.aspx" target="_blank" rel="noopener" data-i18n="av_link_vda">Neve e valanghe, Regione Valle d'Aosta</a> ·
+      <a href="https://aosta.arriva.it/" target="_blank" rel="noopener" data-i18n="av_link_arriva">Avvisi Arriva Aosta</a></p>
+  </section>
+
+  <section id="aggiorna" class="box" hidden aria-labelledby="agg-t">
+    <h2 id="agg-t" data-i18n="s_agg_t">Aggiornamento dell'app</h2>
+    <p id="agg-stato" role="status"></p>
+    <div class="row">
+      <button type="button" id="agg-installa" hidden data-i18n="s_agg_inst">Installa l'aggiornamento</button>
+      <button type="button" class="sec" id="agg-cerca" data-i18n="s_agg_cerca">Cerca aggiornamenti</button>
+    </div>
+  </section>
+
+  <p id="caricamento" class="box" data-i18n="s_carico">Carico gli orari…</p>
 
   <section id="preferiti" class="field" hidden aria-labelledby="pref-t">
-    <h2 id="pref-t">I tuoi tragitti</h2>
+    <h2 id="pref-t" data-i18n="s_pref_t">I tuoi tragitti</h2>
     <ul class="risultati" id="pref-lista"></ul>
   </section>
 
   <form id="modulo" class="field" autocomplete="off">
     <div class="field">
-      <label for="da">Parto da</label>
-      <input type="search" id="da" placeholder="Es. Arvier, Col du Mont">
-      <ul class="risultati" id="da-lista" aria-label="Partenze trovate"></ul>
+      <label for="da" data-i18n="s_parto">Parto da</label>
+      <input type="search" id="da" placeholder="Es. Arvier, Col du Mont" data-i18n-ph="s_parto_ph">
+      <ul class="risultati" id="da-lista" aria-label="Partenze trovate" data-i18n-aria="s_parto_l"></ul>
     </div>
     <div class="field">
-      <label for="a">Arrivo a (facoltativo: se lo lasci vuoto vedi tutte le partenze)</label>
-      <input type="search" id="a" placeholder="Es. Aosta, Courmayeur">
-      <ul class="risultati" id="a-lista" aria-label="Arrivi trovati"></ul>
+      <label for="a" data-i18n="s_arrivo">Arrivo a (facoltativo: se lo lasci vuoto vedi tutte le partenze)</label>
+      <input type="search" id="a" placeholder="Es. Aosta, Courmayeur" data-i18n-ph="s_arrivo_ph">
+      <ul class="risultati" id="a-lista" aria-label="Arrivi trovati" data-i18n-aria="s_arrivo_l"></ul>
     </div>
     <div class="row">
       <div class="field">
-        <label for="giorno">Giorno</label>
+        <label for="giorno" data-i18n="s_giorno">Giorno</label>
         <select id="giorno"><option value="0">Oggi</option></select>
       </div>
       <div class="field">
-        <label for="ora">Parto dopo le</label>
+        <label for="ora" data-i18n="s_dopo">Parto dopo le</label>
         <input type="time" id="ora">
       </div>
     </div>
     <div class="row">
-      <button type="submit" id="cerca-btn">Cerca orari</button>
-      <button type="button" class="sec" id="inverti">Inverti partenza e arrivo</button>
+      <button type="submit" id="cerca-btn" data-i18n="s_cerca">Cerca orari</button>
+      <button type="button" class="sec" id="inverti" data-i18n="s_inverti">Inverti partenza e arrivo</button>
     </div>
   </form>
 
   <section id="risposta" hidden class="field" aria-labelledby="ris-t">
-    <h2 id="ris-t" class="sr">Risultati</h2>
+    <h2 id="ris-t" class="sr" data-i18n="s_risultati">Risultati</h2>
     <p id="oggi" class="box"></p>
     <div class="row">
-      <button type="button" id="leggi">Leggi i risultati</button>
-      <button type="button" class="sec" id="salva">Salva questo tragitto</button>
+      <button type="button" id="leggi" data-i18n="s_leggi">Leggi i risultati</button>
+      <button type="button" class="sec" id="salva" data-i18n="s_salva">Salva questo tragitto</button>
     </div>
     <div id="esiti" class="field"></div>
     <div id="avvisi-box" class="field"></div>
@@ -149,16 +173,20 @@ details.alert p { margin-top: 8px; }
   <div id="annuncio" class="sr" role="status" aria-live="polite"></div>
 
   <section class="info" aria-labelledby="info-t">
-    <h2 id="info-t">Da dove vengono questi orari</h2>
+    <h2 id="info-t" data-i18n="s_info_t">Da dove vengono questi orari</h2>
     <p id="stato-dati"></p>
-    <p>Il server legge ogni giorno gli orari ufficiali pubblicati dalle sedi Arriva, controlla che siano coerenti e passa da solo al nuovo orario quando entra in vigore. Feriali, festivi e giorni di scuola sono calcolati in automatico. I viaggi con un cambio considerano almeno 3 minuti per cambiare bus alla stessa fermata.</p>
-    <p>Sono orari programmati, non la posizione reale dei bus.</p>
-    <p><a href="mappa.html">Mappa dei bus Arriva in tempo reale</a>. <a href="puntualita.html">Quanto sono puntuali i bus</a>. Dati di BusOne (busone.app) e SIT Vallée, solo per la Valle d'Aosta.</p>
-    <p>App non ufficiale: non è un servizio Arriva, usa gli orari che Arriva pubblica sui suoi siti.</p>
+    <p data-i18n="s_info_1">Il server legge ogni giorno gli orari ufficiali pubblicati dalle sedi Arriva, controlla che siano coerenti e passa da solo al nuovo orario quando entra in vigore. Feriali, festivi e giorni di scuola sono calcolati in automatico. I viaggi con un cambio considerano almeno 3 minuti per cambiare bus alla stessa fermata.</p>
+    <p data-i18n="s_info_2">Sono orari programmati, non la posizione reale dei bus.</p>
+    <p data-i18n-html="s_info_3"><a href="mappa.html">Mappa dei bus Arriva in tempo reale</a>. <a href="puntualita.html">Quanto sono puntuali i bus</a>. Dati di BusOne (busone.app) e SIT Vallée, solo per la Valle d'Aosta.</p>
+    <p data-i18n="s_info_4">App non ufficiale: non è un servizio Arriva, usa gli orari che Arriva pubblica sui suoi siti.</p>
   </section>
 </main>
+<script src="i18n.js?v=20261205"></script>
 <script src="logic.js?v=20261018-1730"></script>
 <script src="app.js?v=20261018-1730"></script>
+<script src="avvisi.js?v=20261205"></script>
+<script>QPL.apply();</script>
+<script src="servizi.js?v=20261205"></script>
 <script>if ("serviceWorker" in navigator && !window.AppNativa) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () {});</script>
 </body>
 </html>

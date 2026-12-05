@@ -1,6 +1,7 @@
 (function () {
   var D = null, sel = { da: null, a: null }, quanti = { andata: 6, ritorno: 6 }, ultimoStato = "";
   var $ = function (id) { return document.getElementById(id); };
+  var T = QPL.t;
   function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   function annuncia(msg) { var a = $("annuncio"); a.textContent = ""; setTimeout(function () { a.textContent = msg; }, 80); }
@@ -11,9 +12,9 @@
     sel.textContent = "";
     for (var k = 0; k < 7; k++) {
       var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + k);
-      var nome = d.toLocaleDateString("it-IT", { weekday: "long" });
+      var nome = d.toLocaleDateString(QPL.locale, { weekday: "long" });
       var o = document.createElement("option"); o.value = String(k);
-      o.textContent = k === 0 ? "Oggi" : k === 1 ? "Domani" : nome.charAt(0).toUpperCase() + nome.slice(1);
+      o.textContent = k === 0 ? T("oggi") : k === 1 ? T("domani") : nome.charAt(0).toUpperCase() + nome.slice(1);
       sel.appendChild(o);
     }
     sel.value = "0";
@@ -31,17 +32,17 @@
   }
   function copertura() {
     var nomi = D.linee.map(function (L) { return (L.numero ? L.numero + " " : "") + L.nome; });
-    if (nomi.length <= 5) return "Per ora l'app contiene solo " + (nomi.length === 1 ? "la linea " : "le linee ") + nomi.join(", ") + ".";
+    if (nomi.length <= 5) return T(nomi.length === 1 ? "cop_una" : "cop_piu", { l: nomi.join(", ") });
     var zone = {}; D.linee.forEach(function (L) { zone[(D.sedi && D.sedi[L.sede]) || L.sede] = 1; });
-    return "Le zone caricate sono: " + Object.keys(zone).join(", ") + ".";
+    return T("cop_zone", { z: Object.keys(zone).join(", ") });
   }
-  function a_(n) { return /^[AaEe]/.test(n) ? "ad " + n : "a " + n; }
+  function a_(n) { return QPL.an(n); }
   function nomeLinea(L) {
     if (/^Linea\b/i.test(L.nome)) return L.nome.replace(/\s*[–-]\s*/g, " ").replace(/\s+/g, " ").trim();
-    return L.numero ? "Linea " + L.numero : "Linea " + L.nome;
+    return L.numero ? T("linea") + " " + L.numero : T("linea") + " " + L.nome;
   }
   function linea(t) { return nomeLinea(t.linea); }
-  function cambi(n) { return n === 1 ? "un cambio" : n + " cambi"; }
+  function cambi(n) { return n === 1 ? T("un_cambio") : T("n_cambi", { n: n }); }
 
   function carica() {
     fetch("orari.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -49,15 +50,15 @@
         D = QP.prepara(dati); $("caricamento").textContent = copertura();
         var g = new Date(D.generato), sedi = {};
         D.linee.forEach(function (L) { sedi[L.sede] = 1; });
-        $("stato-dati").textContent = "Ultimo controllo degli orari: " + g.toLocaleDateString("it-IT") + " alle " +
-          g.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + ". Linee caricate: " + D.linee.length +
-          ", zone: " + Object.keys(sedi).map(function (s) { return (D.sedi && D.sedi[s]) || s; }).join(", ") + "." +
-          // per capire i problemi: versione dell'app e se è aperta come app installata o nel browser
-          " Versione app: 18 ottobre, 17:30. Aperta come: " + (["standalone", "fullscreen", "minimal-ui"].some(function (m) { return window.matchMedia && matchMedia("(display-mode: " + m + ")").matches; }) ? "app installata" : "sito nel browser") + ".";
+        // per capire i problemi: versione dell'app e se è aperta come app installata o nel browser
+        $("stato-dati").textContent = T("stato_dati", { d: g.toLocaleDateString(QPL.locale),
+          h: g.toLocaleTimeString(QPL.locale, { hour: "2-digit", minute: "2-digit" }), n: D.linee.length,
+          z: Object.keys(sedi).map(function (s) { return (D.sedi && D.sedi[s]) || s; }).join(", "),
+          come: (["standalone", "fullscreen", "minimal-ui"].some(function (m) { return window.matchMedia && matchMedia("(display-mode: " + m + ")").matches; }) ? T("come_app") : T("come_sito")) });
         mostraPreferiti();
         var ult = store("qp-ultimo");
         if (ult) imposta(ult, false);
-      }).catch(function () { $("caricamento").textContent = "Non riesco a caricare gli orari. Controlla la connessione e riapri l'app."; });
+      }).catch(function () { $("caricamento").textContent = T("err_carica"); });
   }
 
   // --- ricerca fermate
@@ -68,7 +69,7 @@
     input.setAttribute("list", dl.id);
     function scegli(r) {
       sel[campo] = r; input.value = r.breve; ul.textContent = "";
-      if (campo === "da" && !sel.a) { $("a").focus(); annuncia("Partenza: " + r.etichetta + ". Ora scrivi dove vuoi arrivare, oppure premi Cerca orari."); }
+      if (campo === "da" && !sel.a) { $("a").focus(); annuncia(T("ann_parti", { e: r.etichetta })); }
       else { cerca(true); }
     }
     input.addEventListener("input", function () {
@@ -84,7 +85,7 @@
         ultimi = res; dl.textContent = "";
         res.forEach(function (r) { var o = document.createElement("option"); o.value = r.etichetta; dl.appendChild(o); });
         if (!res.length) {
-          var msg = "Nessuna fermata trovata per " + input.value.trim() + ". " + copertura();
+          var msg = T("nessuna_f", { q: input.value.trim(), cop: copertura() });
           ul.appendChild(el("li", "box", msg)); annuncia(msg); return;
         }
         res.forEach(function (r) {
@@ -92,7 +93,7 @@
           b.addEventListener("click", function () { scegli(r); });
           li.appendChild(b); ul.appendChild(li);
         });
-        annuncia(res.length + (res.length === 1 ? " risultato: " : " risultati. Il primo è: ") + res[0].etichetta + ". Scorri sotto per scegliere.");
+        annuncia(T(res.length === 1 ? "ris_1" : "ris_n", { n: res.length, e: res[0].etichetta }));
       }, 250);
     });
   }
@@ -103,7 +104,7 @@
     $("preferiti").hidden = !pref.length;
     var ul = $("pref-lista"); ul.textContent = "";
     pref.forEach(function (t) {
-      var li = el("li"), b = el("button", null, t.da.breve + (t.a ? " → " + t.a.breve : ", tutte le partenze")); b.type = "button";
+      var li = el("li"), b = el("button", null, t.da.breve + (t.a ? " → " + t.a.breve : T("pref_tutte"))); b.type = "button";
       b.addEventListener("click", function () { imposta(t, true); });
       li.appendChild(b); ul.appendChild(li);
     });
@@ -120,17 +121,18 @@
   function descriviViaggio(v, conDa, conA) {
     var t1 = v[0], ult = v[v.length - 1];
     conDa = conA = true;  // la fermata precisa (con la via, quando il PDF la scrive) va sempre detta
-    var s = QP.hhmm(t1.parte) + ", arrivo alle " + QP.hhmm(ult.arriva) + " (" + QP.durata(ult.arriva - t1.parte) + ")";
-    var fine = conA ? ", scendi " + a_(nomeF(ult.a)) : "";
-    if (v.length === 1) s += ". " + linea(t1) + (conDa ? ", da " + nomeF(t1.da) : "") + fine + ".";
-    else s += ", con " + cambi(v.length - 1) + ". " + v.map(function (t, k) {
-      var prima = k === 0 ? linea(t) + " da " + nomeF(t.da)
-        : "poi l" + linea(t).slice(1) + (nomeF(t.da) !== nomeF(v[k - 1].a) ? " da " + nomeF(t.da) : "") + " alle " + QP.hhmm(t.parte);
-      return prima + (k < v.length - 1 ? " fino " + a_(nomeF(t.a)) : "");
+    var s = T("v_testa", { p: QP.hhmm(t1.parte), a: QP.hhmm(ult.arriva), d: QP.durata(ult.arriva - t1.parte) });
+    var fine = conA ? T("v_fine", { an: a_(nomeF(ult.a)), n: nomeF(ult.a) }) : "";
+    if (v.length === 1) s += T("v_uno", { l: linea(t1), da: conDa ? T("v_da", { n: nomeF(t1.da) }) : "", fine: fine });
+    else s += T("v_cambi", { c: cambi(v.length - 1) }) + v.map(function (t, k) {
+      var prima = k === 0 ? T("v_prima", { l: linea(t), da: nomeF(t.da) })
+        : T("v_poi", { l: QPL.lang === "it" ? "l" + linea(t).slice(1) : linea(t), p: QP.hhmm(t.parte),
+            da: nomeF(t.da) !== nomeF(v[k - 1].a) ? T("v_poi_da", { n: nomeF(t.da) }) : "" });
+      return prima + (k < v.length - 1 ? T("v_fino", { an: a_(nomeF(t.a)), n: nomeF(t.a) }) : "");
     }).join(", ") + fine + ".";
     s = s.replace(/\.\.$/, ".");
     var dub = v.filter(function (t) { return t.dubbio; }).map(function (t) { return t.dubbio; });
-    if (dub.length) s += " Corsa da verificare: " + dub[0] + ".";
+    if (dub.length) s += T("v_dubbio", { x: dub[0] });
     return s;
   }
 
@@ -145,43 +147,43 @@
     }
     dlg.textContent = ""; dlg._torna = daChi;
     var t1 = v[0], ult = v[v.length - 1];
-    var h = el("h2", null, "Itinerario: da " + nomeF(t1.da) + " " + a_(nomeF(ult.a))); h.id = "itin-titolo"; h.tabIndex = -1;
+    var h = el("h2", null, T("it_titolo", { da: nomeF(t1.da), an: a_(nomeF(ult.a)), a: nomeF(ult.a) })); h.id = "itin-titolo"; h.tabIndex = -1;
     dlg.appendChild(h);
-    dlg.appendChild(el("p", null, "Partenza alle " + QP.hhmm(t1.parte) + ", arrivo alle " + QP.hhmm(ult.arriva) + ", " +
-      QP.durata(ult.arriva - t1.parte) + " in tutto, " + (v.length === 1 ? "senza cambi" : "con " + cambi(v.length - 1)) + "."));
+    dlg.appendChild(el("p", null, T("it_riepilogo", { p: QP.hhmm(t1.parte), a: QP.hhmm(ult.arriva), d: QP.durata(ult.arriva - t1.parte),
+      c: v.length === 1 ? T("senza_cambi") : T("con_cambi", { c: cambi(v.length - 1) }) })));
     var ol = el("ol", "passi");
     v.forEach(function (t, k) {
       if (k > 0) {
         var prev = v[k - 1], attesa = t.parte - prev.arriva;
-        ol.appendChild(el("li", null, (nomeF(t.da) !== nomeF(prev.a) ? "Vai a piedi alla fermata " + nomeF(t.da) + ", è la stessa zona. " : "") +
-          "Aspetti " + QP.durata(attesa) + " il prossimo bus."));
+        ol.appendChild(el("li", null, (nomeF(t.da) !== nomeF(prev.a) ? T("it_piedi", { n: nomeF(t.da) }) : "") +
+          T("it_attesa", { d: QP.durata(attesa) })));
       }
-      var li = el("li", null, "Alle " + QP.hhmm(t.parte) + " sali sulla " + linea(t) + " a " + nomeF(t.da) + ", direzione " + t.verso.replace(/ - /g, ", ") + ".");
+      var li = el("li", null, T("it_sali", { h: QP.hhmm(t.parte), l: linea(t), n: nomeF(t.da), v: t.verso.replace(/ - /g, ", ") }));
       var mezzo = t.s ? t.s.slice(t.i + 1, t.j) : [];
       if (mezzo.length) {
-        var det = el("details"), sum = el("summary", null, "Fermate intermedie: " + mezzo.length);
+        var det = el("details"), sum = el("summary", null, T("it_interm", { n: mezzo.length }));
         det.appendChild(sum);
         var ul = el("ul");
         mezzo.forEach(function (x) { ul.appendChild(el("li", null, QP.hhmm(x[1]) + ", " + nomeF(x[0]))); });
         det.appendChild(ul); li.appendChild(det);
       }
       ol.appendChild(li);
-      ol.appendChild(el("li", null, "Alle " + QP.hhmm(t.arriva) + " scendi " + a_(nomeF(t.a)) + (k === v.length - 1 ? ". Sei arrivato." : ".")));
-      if (t.dubbio) ol.appendChild(el("li", null, "Attenzione, corsa da verificare: " + t.dubbio + "."));
+      ol.appendChild(el("li", null, T("it_scendi", { h: QP.hhmm(t.arriva), an: a_(nomeF(t.a)), n: nomeF(t.a) }) + (k === v.length - 1 ? T("it_arrivato") : ".")));
+      if (t.dubbio) ol.appendChild(el("li", null, T("it_dubbio", { x: t.dubbio })));
     });
     dlg.appendChild(ol);
     // solo nell'app Android (APK): il ponte AppNativa non esiste nel sito
     if (window.AppNativa) {
-      var bv = el("button", null, "Avvia il viaggio con gli avvisi delle fermate"); bv.type = "button";
+      var bv = el("button", null, T("it_avvia")); bv.type = "button";
       bv.addEventListener("click", function () {
         dlg.close();
         window.AppNativa.avviaViaggio(payloadViaggio(v));
-        annuncia("Viaggio avviato. Ti avviso a voce delle fermate, anche con lo schermo spento.");
+        annuncia(T("it_avviato"));
         setTimeout(controllaViaggio, 1500);
       });
       dlg.appendChild(bv);
     }
-    var b = el("button", null, "Chiudi"); b.type = "button";
+    var b = el("button", null, T("chiudi")); b.type = "button";
     b.addEventListener("click", function () { dlg.close(); });
     dlg.appendChild(b);
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
@@ -197,17 +199,17 @@
       var li = el("li");
       var o = el("span", "orario", QP.hhmm(v[0].parte) + " → " + QP.hhmm(v[v.length - 1].arriva)); o.setAttribute("aria-hidden", "true");
       li.appendChild(o);
-      li.appendChild(el("span", null, "Parte alle " + descriviViaggio(v, conDa, conA)));
-      var bi = el("button", "sec", "Itinerario"); bi.type = "button";
-      bi.setAttribute("aria-label", "Itinerario passo passo del viaggio delle " + QP.hhmm(v[0].parte));
+      li.appendChild(el("span", null, T("parte_alle", { x: descriviViaggio(v, conDa, conA) })));
+      var bi = el("button", "sec", T("itinerario")); bi.type = "button";
+      bi.setAttribute("aria-label", T("it_aria", { h: QP.hhmm(v[0].parte) }));
       bi.addEventListener("click", function () { itinerario(v, bi); });
       li.appendChild(bi);
       ol.appendChild(li);
     });
     sec.appendChild(ol);
     if (lista.length > quanti[chiave]) {
-      var b = el("button", "sec", "Mostra altri orari (" + (lista.length - quanti[chiave]) + ")"); b.type = "button";
-      b.addEventListener("click", function () { quanti[chiave] += 10; disegna(); annuncia("Altri orari aggiunti."); });
+      var b = el("button", "sec", T("altri", { n: lista.length - quanti[chiave] })); b.type = "button";
+      b.addEventListener("click", function () { quanti[chiave] += 10; disegna(); annuncia(T("altri_ann")); });
       sec.appendChild(b);
     }
     contenitore.appendChild(sec);
@@ -218,8 +220,8 @@
     return (s && D.sedi && D.sedi[s]) || s || "";
   }
   function testoScollegato(c) {
-    return "Da " + sel.da.breve + " " + a_(sel.a.breve) + " non c'è nessun collegamento con le linee Arriva che conosco, nemmeno cambiando più volte bus." +
-      (c.zone[0] && c.zone[1] && c.zone[0] !== c.zone[1] ? " " + sel.da.breve + " è nella zona di " + c.zone[0] + ", " + sel.a.breve + " in quella di " + c.zone[1] + ", e le linee delle due zone non hanno fermate in comune." : "");
+    return T("scollegato", { da: sel.da.breve, an: a_(sel.a.breve), a: sel.a.breve }) +
+      (c.zone[0] && c.zone[1] && c.zone[0] !== c.zone[1] ? T("scollegato_z", { da: sel.da.breve, a: sel.a.breve, z0: c.zone[0], z1: c.zone[1] }) : "");
   }
   function calcola() {
     var d = giorno(), da = sel.da.ids, now = dopo();
@@ -263,15 +265,15 @@
     box.textContent = "";
     giornoRisultati = c.domani ? new Date(giorno().getTime() + 864e5) : giorno();
     var oggi = Number($("giorno").value) === 0;
-    var kk = Number($("giorno").value), tg = (kk === 0 ? "Oggi, " : kk === 1 ? "Domani, " : "") + c.g.testo;
-    $("oggi").textContent = tg.charAt(0).toUpperCase() + tg.slice(1) + ": giorno " + c.g.tipo +
-      ($("ora").value ? ". Partenze dopo le " + $("ora").value : "") + "." +
-      (c.g.fuoriCalendario ? " Attenzione: il calendario scolastico non è aggiornato per quest'anno." : "");
+    var kk = Number($("giorno").value), tg = (kk === 0 ? T("oggi") + ", " : kk === 1 ? T("domani") + ", " : "") + c.g.testo;
+    $("oggi").textContent = T("oggi_riga", { g: tg.charAt(0).toUpperCase() + tg.slice(1), tipo: c.g.tipo }) +
+      ($("ora").value ? T("oggi_dopo", { o: $("ora").value }) : "") + "." +
+      (c.g.fuoriCalendario ? T("oggi_fuori") : "");
     var tutti = sel.da.ids.concat(sel.a ? sel.a.ids : []);
     var av = $("avvisi-box"); av.textContent = "";
     var avvisi = (D.avvisi || []).filter(function (a) { return a.fermate.some(function (f) { return tutti.indexOf(f) >= 0; }); });
     if (avvisi.length) {  // chiusi: si aprono solo se li vuoi leggere, e stanno sotto gli orari
-      var det = el("details", "alert"), sum = el("summary", null, "Avvisi Arriva per queste fermate: " + avvisi.length + ". Premi per aprirli.");
+      var det = el("details", "alert"), sum = el("summary", null, T("avvisi_arriva", { n: avvisi.length }));
       det.appendChild(sum);
       avvisi.forEach(function (a) {
         var p = el("p"); p.appendChild(document.createTextNode((a.data ? a.data.split("-").reverse().join("/") + ": " : "")));
@@ -282,34 +284,33 @@
     var mDa = sel.da.ids.length > 1, mA = sel.a && sel.a.ids.length > 1;
     if (sel.a) {
       if (c.scollegato) {
-        var sc = el("section", "field"), hs = el("h2", null, "Da " + sel.da.breve + " " + a_(sel.a.breve)); hs.id = "h-andata"; hs.tabIndex = -1;
+        var sc = el("section", "field"), hs = el("h2", null, T("h_da", { da: sel.da.breve, an: a_(sel.a.breve), a: sel.a.breve })); hs.id = "h-andata"; hs.tabIndex = -1;
         sc.appendChild(hs); sc.appendChild(el("p", "box", testoScollegato(c))); box.appendChild(sc);
       } else {
-      if (c.allargato) box.appendChild(el("p", "box", "Dalla fermata che hai scelto non passano bus per questo tragitto: ti mostro quelli dalle altre fermate dello stesso paese. Guarda da quale fermata parte ognuno."));
-      if (c.domani) box.appendChild(el("p", "box", "Oggi non ci sono più bus per questo tragitto. Ecco quelli di domani."));
-      blocco(box, (c.domani ? "Domani, andata" : "Andata") + ": da " + sel.da.breve + " " + a_(sel.a.breve), "andata", c.andata, mDa, mA,
-        "Nessun bus " + (oggi && !$("ora").value ? "da adesso a fine giornata" : "in questo giorno dopo l'orario scelto") + " per questo tragitto, anche con un cambio.");
-      blocco(box, "Ritorno: da " + sel.a.breve + " " + a_(sel.da.breve) + (c.andata.length ? ", dopo il tuo arrivo delle " + QP.hhmm(c.dopoR) : ""),
-        "ritorno", c.ritorno, mA, mDa, "Nessun bus di ritorno in questo giorno dopo quell'ora.");
+      if (c.allargato) box.appendChild(el("p", "box", T("allargato")));
+      if (c.domani) box.appendChild(el("p", "box", T("oggi_finito")));
+      blocco(box, T(c.domani ? "andata_dom" : "andata", { da: sel.da.breve, an: a_(sel.a.breve), a: sel.a.breve }), "andata", c.andata, mDa, mA,
+        T("vuoto_and", { q: T(oggi && !$("ora").value ? "vuoto_q1" : "vuoto_q2") }));
+      blocco(box, T("ritorno", { da: sel.da.breve, an: a_(sel.da.breve), a: sel.a.breve }) + (c.andata.length ? T("ritorno_dopo", { h: QP.hhmm(c.dopoR) }) : ""),
+        "ritorno", c.ritorno, mA, mDa, T("vuoto_rit"));
       }
     } else {
-      var sec = el("section", "field"), h = el("h2", null, "Partenze da " + sel.da.breve); h.id = "h-andata"; h.tabIndex = -1; sec.appendChild(h);
-      if (!c.gruppi.length) sec.appendChild(el("p", "box", "Nessun'altra partenza in questo giorno."));
+      var sec = el("section", "field"), h = el("h2", null, T("partenze_da", { da: sel.da.breve })); h.id = "h-andata"; h.tabIndex = -1; sec.appendChild(h);
+      if (!c.gruppi.length) sec.appendChild(el("p", "box", T("nessun_altra")));
       var ol = el("ol", "viaggi");
       c.gruppi.forEach(function (gr) {
         var li = el("li"), p0 = gr.prossime[0];
         var o = el("span", "orario", QP.hhmm(p0.t)); o.setAttribute("aria-hidden", "true"); li.appendChild(o);
-        li.appendChild(el("span", null, "Alle " + QP.hhmm(p0.t) + ", " + nomeLinea(gr.linea) + " verso " + gr.verso.replace(/ - /g, ", ") +
-          ", da " + nomeF(p0.da) +
+        li.appendChild(el("span", null, T("gr_riga", { h: QP.hhmm(p0.t), l: nomeLinea(gr.linea), v: gr.verso.replace(/ - /g, ", "), n: nomeF(p0.da) }) +
           (oggi && !$("ora").value ? ", " + QP.traQuanto(p0.t - c.now) : "") +
-          (gr.prossime.length > 1 ? ". Poi alle " + gr.prossime.slice(1, 3).map(function (x) { return QP.hhmm(x.t); }).join(" e alle ") : "") + "." +
-          (p0.dubbio ? " Corsa da verificare: " + p0.dubbio + "." : "")));
+          (gr.prossime.length > 1 ? T("gr_poi", { x: gr.prossime.slice(1, 3).map(function (x) { return QP.hhmm(x.t); }).join(T("e_alle")) }) : "") + "." +
+          (p0.dubbio ? T("v_dubbio", { x: p0.dubbio }) : "")));
         ol.appendChild(li);
       });
       sec.appendChild(ol); box.appendChild(sec);
     }
     var pref = store("qp-tragitti") || [];
-    $("salva").textContent = indicePref(pref) >= 0 ? "Togli dai tuoi tragitti" : "Salva questo tragitto";
+    $("salva").textContent = indicePref(pref) >= 0 ? T("s_togli") : T("s_salva");
     var primo = sel.a ? (c.andata[0] && c.andata[0][0].parte) : (c.gruppi[0] && c.gruppi[0].prossime[0].t);
     ultimoStato = JSON.stringify([primo, sel.a ? c.ritorno.length : c.gruppi.length]);
     return c;
@@ -317,18 +318,17 @@
 
   function frase(c) {
     var mDa = sel.da.ids.length > 1, mA = sel.a && sel.a.ids.length > 1;
-    function prime(lista, cd, ca) { return lista.slice(0, 3).map(function (v) { return descriviViaggio(v, cd, ca); }).join(" Poi: "); }
+    function prime(lista, cd, ca) { return lista.slice(0, 3).map(function (v) { return descriviViaggio(v, cd, ca); }).join(T("f_poi")); }
     if (!sel.a) {
-      if (!c.gruppi.length) return "Nessun'altra partenza da " + sel.da.breve + ".";
-      return "Partenze da " + sel.da.breve + ". " + c.gruppi.slice(0, 4).map(function (gr) {
-        return nomeLinea(gr.linea) + " verso " + gr.verso.replace(/ - /g, ", ") + " alle " + QP.hhmm(gr.prossime[0].t) + " da " + nomeF(gr.prossime[0].da);
-      }).join(". ") + ".";
+      if (!c.gruppi.length) return T("f_nessuna", { da: sel.da.breve });
+      return T("f_partenze", { da: sel.da.breve, l: c.gruppi.slice(0, 4).map(function (gr) {
+        return T("f_riga", { l: nomeLinea(gr.linea), v: gr.verso.replace(/ - /g, ", "), h: QP.hhmm(gr.prossime[0].t), n: nomeF(gr.prossime[0].da) });
+      }).join(". ") });
     }
     if (c.scollegato) return testoScollegato(c);
-    return (c.allargato ? "Dalla fermata scelta non passano bus per questo tragitto, ecco quelli dalle altre fermate dello stesso paese. " : "") +
-      (c.scollegato ? "" : "") +
-      (c.domani ? "Oggi non ci sono più bus. Domani, andata da " : "Andata da ") + sel.da.breve + " " + a_(sel.a.breve) + ": " + (c.andata.length ? prime(c.andata, mDa, mA) : "nessun bus.") +
-      " Ritorno: " + (c.ritorno.length ? prime(c.ritorno, mA, mDa) : "nessun bus dopo il tuo arrivo.");
+    return (c.allargato ? T("f_allargato") : "") +
+      T(c.domani ? "f_oggi_no" : "f_andata", { da: sel.da.breve, an: a_(sel.a.breve), a: sel.a.breve }) + (c.andata.length ? prime(c.andata, mDa, mA) : T("f_nessun_bus")) +
+      T("f_ritorno") + (c.ritorno.length ? prime(c.ritorno, mA, mDa) : T("f_rit_nessun"));
   }
 
   function cerca(parla) {
@@ -340,7 +340,7 @@
     }
     if (!sel.da) sel.da = primo("da");
     if (!sel.a && $("a").value.trim()) sel.a = primo("a");
-    if (!sel.da) { annuncia("Prima scrivi da dove parti nel campo Parto da."); $("da").focus(); return; }
+    if (!sel.da) { annuncia(T("prima_scrivi")); $("da").focus(); return; }
     quanti = { andata: 6, ritorno: 6 };
     store("qp-ultimo", { da: sel.da, a: sel.a });
     $("risposta").hidden = false;
@@ -358,18 +358,18 @@
   $("a").addEventListener("input", function () { if (!$("a").value.trim()) sel.a = null; });
   $("modulo").addEventListener("submit", function (e) { e.preventDefault(); cerca(true); });
   $("inverti").addEventListener("click", function () {
-    if (!sel.da || !sel.a) { annuncia("Per invertire scegli sia la partenza sia l'arrivo."); return; }
+    if (!sel.da || !sel.a) { annuncia(T("per_invertire")); return; }
     var x = sel.da; sel.da = sel.a; sel.a = x; $("da").value = sel.da.breve; $("a").value = sel.a.breve; cerca(true);
   });
   $("giorno").addEventListener("change", function () {
     $("ora").value = "";
-    if (sel.da) { cerca(false); annuncia($("giorno").options[$("giorno").selectedIndex].text + ", orari " + ($("giorno").value === "0" ? "da adesso" : "da inizio giornata") + ". " + frase(calcola())); }
+    if (sel.da) { cerca(false); annuncia(T("gg_ann", { g: $("giorno").options[$("giorno").selectedIndex].text, q: T($("giorno").value === "0" ? "gg_adesso" : "gg_inizio"), f: frase(calcola()) })); }
   });
   $("ora").addEventListener("change", function () { if (sel.da) cerca(false); });
   $("leggi").addEventListener("click", function () { annuncia(frase(disegna())); });
   $("salva").addEventListener("click", function () {
     var pref = store("qp-tragitti") || [], i = indicePref(pref);
-    if (i >= 0) { pref.splice(i, 1); annuncia("Tragitto tolto."); } else { pref.push({ da: sel.da, a: sel.a }); annuncia("Tragitto salvato."); }
+    if (i >= 0) { pref.splice(i, 1); annuncia(T("tolto")); } else { pref.push({ da: sel.da, a: sel.a }); annuncia(T("salvato")); }
     store("qp-tragitti", pref); mostraPreferiti(); disegna();
   });
   // ogni minuto aggiorna i risultati solo se è cambiato qualcosa (non sposta lo screen reader)
@@ -393,12 +393,12 @@
   }
   function istruzioni() {
     var ua = navigator.userAgent;
-    if (/iPhone|iPad|iPod/.test(ua)) return "Su iPhone e iPad: tocca il pulsante Condividi del browser, poi scegli Aggiungi alla schermata Home.";
-    if (/SamsungBrowser/.test(ua)) return "In Samsung Internet: apri il menu, scegli Aggiungi pagina a, poi Schermata Home.";
-    if (/Firefox/.test(ua) && /Android/.test(ua)) return "In Firefox: apri il menu con i tre puntini e scegli Installa.";
-    if (/Firefox/.test(ua)) return "Firefox per computer non installa le app web: apri questa pagina con Chrome o Edge e premi di nuovo Installa l'app.";
-    if (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome/.test(ua)) return "In Safari su Mac: apri il menu File e scegli Aggiungi al Dock.";
-    return "Apri il menu del browser e scegli Installa app, oppure Aggiungi a schermata Home.";
+    if (/iPhone|iPad|iPod/.test(ua)) return T("i_ios");
+    if (/SamsungBrowser/.test(ua)) return T("i_sam");
+    if (/Firefox/.test(ua) && /Android/.test(ua)) return T("i_ffa");
+    if (/Firefox/.test(ua)) return T("i_ffpc");
+    if (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome/.test(ua)) return T("i_mac");
+    return T("i_altro");
   }
   // Il riquadro compare solo nel browser, quando il browser stesso dice che l'app si può installare
   // (evento beforeinstallprompt, che nell'app già installata non arriva mai). Su iPhone quell'evento non
@@ -413,14 +413,14 @@
     e.preventDefault(); promptInstall = e;
     if (installata()) return;
     $("installa").hidden = false;
-    $("installa-aiuto").textContent = "Premi il pulsante: il browser ti chiederà la conferma e l'app comparirà tra le tue app.";
+    $("installa-aiuto").textContent = T("i_premi");
   });
-  window.addEventListener("appinstalled", function () { $("installa").hidden = true; annuncia("App installata. La trovi tra le tue app."); });
+  window.addEventListener("appinstalled", function () { $("installa").hidden = true; annuncia(T("i_fatta")); });
   $("installa-btn").addEventListener("click", function () {
     if (!promptInstall) { annuncia(istruzioni()); return; }
     promptInstall.prompt();
     promptInstall.userChoice.then(function (r) {
-      annuncia(r.outcome === "accepted" ? "Installazione avviata." : "Installazione annullata. Puoi riprovare quando vuoi.");
+      annuncia(r.outcome === "accepted" ? T("i_avviata") : T("i_annullata"));
       promptInstall = null;
     });
   });
@@ -428,6 +428,13 @@
   // --- avvisi delle fermate durante il viaggio (l'oggetto AppNativa lo aggiunge solo l'app Android)
   // Elenco delle fermate di tutto il viaggio, con orario e dove scendere. La fermata dove si sale
   // dopo un cambio non c'è: la descrive l'avviso "scendi" della tratta prima.
+  // le frasi che il servizio Android dice a voce, nella lingua scelta (il servizio non conosce le lingue: riceve i modelli)
+  function frasiNative() {
+    var o = {};
+    ["titolo", "termina", "attivi", "avviato", "nogps", "trovate", "dest", "scendi", "prossima", "succ", "arrivato"].forEach(function (k) { o[k] = T("n_" + k); });
+    o.statoGps = T("n_gps"); o.statoOrario = T("n_orario");
+    return o;
+  }
   function payloadViaggio(v) {
     var g = giornoRisultati || giorno();
     var d0 = new Date(g.getFullYear(), g.getMonth(), g.getDate(), 0, 0, 0, 0).getTime();
@@ -440,13 +447,12 @@
         var tp = { n: nomeF(x[0]), t: x[1], s: fine };
         if (fine && !ultimoTratto) {
           var pros = v[k + 1];
-          tp.nota = "Poi prendi la " + linea(pros) + " alle " + QP.hhmm(pros.parte) +
-            (nomeF(pros.da) !== nomeF(t.a) ? ", dalla fermata " + nomeF(pros.da) : "") + ".";
+          tp.nota = T("nota_poi", { l: linea(pros), h: QP.hhmm(pros.parte), da: nomeF(pros.da) !== nomeF(t.a) ? T("nota_da", { n: nomeF(pros.da) }) : "" });
         }
         tappe.push(tp);
       });
     });
-    return JSON.stringify({ linea: linea(v[0]), giorno: d0, tappe: tappe });
+    return JSON.stringify({ linea: linea(v[0]), giorno: d0, tappe: tappe, lang: QPL.lang, frasi: frasiNative() });
   }
   function controllaViaggio() {
     if (!window.AppNativa) return;
@@ -459,7 +465,7 @@
     $("viaggio-stop").addEventListener("click", function () {
       window.AppNativa.fermaViaggio();
       setTimeout(controllaViaggio, 800);
-      annuncia("Viaggio terminato.");
+      annuncia(T("viaggio_fine"));
     });
     setInterval(controllaViaggio, 4000);
     controllaViaggio();

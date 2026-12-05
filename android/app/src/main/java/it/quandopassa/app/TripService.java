@@ -64,6 +64,16 @@ public class TripService extends Service implements LocationListener {
     private long giornoMs;
     private boolean inCorso;  // già a bordo: non c'è una fermata di salita da annunciare
     private int prossima = 1;
+    private String lingua = "it";
+    private final java.util.HashMap<String, String> frasi = new java.util.HashMap<>();
+
+    /** Frase nella lingua scelta nell'app: il modello arriva dalla pagina, qui si sostituiscono i {segnaposto}. */
+    private String f(String chiave, String predefinita, String... coppie) {
+        String m = frasi.get(chiave);
+        if (m == null || m.isEmpty()) m = predefinita;
+        for (int i = 0; i + 1 < coppie.length; i += 2) m = m.replace("{" + coppie[i] + "}", coppie[i + 1]);
+        return m;
+    }
 
     private HandlerThread thread;
     private Handler h;
@@ -131,9 +141,9 @@ public class TripService extends Service implements LocationListener {
             @Override
             public void run() {
                 if (inCorso) {
-                    parla("Avvisi attivi. " + linea + ". Ti dico le fermate man mano che ci arrivi.");
+                    parla(f("attivi", "Avvisi attivi. {l}. Ti dico le fermate man mano che ci arrivi.", "l", linea));
                 } else {
-                    parla("Viaggio avviato. " + linea + ". Sali alla fermata " + tappe[0].nome + ", alle " + hhmm(tappe[0].minuti) + ".");
+                    parla(f("avviato", "Viaggio avviato. {l}. Sali alla fermata {n}, alle {h}.", "l", linea, "n", tappe[0].nome, "h", hhmm(tappe[0].minuti)));
                 }
             }
         });
@@ -162,6 +172,16 @@ public class TripService extends Service implements LocationListener {
             linea = o.optString("linea", "");
             giornoMs = o.optLong("giorno", 0L);
             inCorso = o.optBoolean("inCorso", false);
+            lingua = o.optString("lang", "it");
+            frasi.clear();
+            JSONObject fr = o.optJSONObject("frasi");
+            if (fr != null) {
+                java.util.Iterator<String> it = fr.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    frasi.put(k, fr.optString(k, ""));
+                }
+            }
             JSONArray a = o.getJSONArray("tappe");
             Tappa[] t = new Tappa[a.length()];
             for (int i = 0; i < t.length; i++) {
@@ -215,8 +235,8 @@ public class TripService extends Service implements LocationListener {
                         }
                         int n = 0;
                         for (Tappa t : mie) if (t.haCoord()) n++;
-                        if (n == 0) parla("Non ho le posizioni delle fermate: ti avviso con gli orari.");
-                        else parla("Fermate trovate con il GPS: " + n + " su " + mie.length + ". Per le altre ti avviso con l'orario.");
+                        if (n == 0) parla(f("nogps", "Non ho le posizioni delle fermate: ti avviso con gli orari."));
+                        else parla(f("trovate", "Fermate trovate con il GPS: {n} su {t}. Per le altre ti avviso con l'orario.", "n", String.valueOf(n), "t", String.valueOf(mie.length)));
                         aggiornaStato();
                     }
                 });
@@ -348,15 +368,15 @@ public class TripService extends Service implements LocationListener {
 
         StringBuilder sb = new StringBuilder();
         if (k == tappe.length - 1 && t.scendi) {
-            sb.append("Prossima fermata, la tua destinazione: ").append(t.nome).append(". Preparati a scendere.");
+            sb.append(f("dest", "Prossima fermata, la tua destinazione: {n}. Preparati a scendere.", "n", t.nome));
         } else if (t.scendi) {
-            sb.append("Prossima fermata: ").append(t.nome).append(". Qui devi scendere.");
+            sb.append(f("scendi", "Prossima fermata: {n}. Qui devi scendere.", "n", t.nome));
         } else {
-            sb.append("Prossima fermata: ").append(t.nome).append(".");
+            sb.append(f("prossima", "Prossima fermata: {n}.", "n", t.nome));
         }
         if (t.scendi && !t.nota.isEmpty()) sb.append(' ').append(t.nota);
         if (!t.scendi && k + 1 < tappe.length && tappe[k + 1].scendi) {
-            sb.append(" La successiva è dove scendi: ").append(tappe[k + 1].nome).append(".");
+            sb.append(' ').append(f("succ", "La successiva è dove scendi: {n}.", "n", tappe[k + 1].nome));
         }
         parla(sb.toString());
         vibra(t.scendi);
@@ -397,7 +417,7 @@ public class TripService extends Service implements LocationListener {
                     public void run() {
                         if (tts == null) return;
                         if (esito == TextToSpeech.SUCCESS) {
-                            tts.setLanguage(Locale.ITALIAN);
+                            tts.setLanguage(new Locale(lingua));
                             tts.setAudioAttributes(attrVoce);
                             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                                 @Override
@@ -480,10 +500,10 @@ public class TripService extends Service implements LocationListener {
     private void aggiornaStato() {
         String s;
         if (prossima >= tappe.length) {
-            s = "Sei arrivato a destinazione.";
+            s = f("arrivato", "Sei arrivato a destinazione.");
         } else {
             Tappa t = tappe[prossima];
-            s = "Prossima fermata: " + t.nome + ", alle " + hhmm(t.minuti) + (t.haCoord() ? " (con il GPS)" : " (a orario)") + ".";
+            s = f(t.haCoord() ? "statoGps" : "statoOrario", t.haCoord() ? "Prossima fermata: {n}, alle {h} (con il GPS)." : "Prossima fermata: {n}, alle {h} (a orario).", "n", t.nome, "h", hhmm(t.minuti));
         }
         stato = linea + ". " + s;
         try {
@@ -510,12 +530,12 @@ public class TripService extends Service implements LocationListener {
         PendingIntent pf = PendingIntent.getService(this, 1, ferma, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CANALE)
                 .setSmallIcon(android.R.drawable.ic_menu_directions)
-                .setContentTitle("Quando Passa: viaggio in corso")
+                .setContentTitle(f("titolo", "Quando Passa: viaggio in corso"))
                 .setContentText(testo)
                 .setStyle(new Notification.BigTextStyle().bigText(testo))
                 .setContentIntent(pa)
                 .setOngoing(true)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Termina il viaggio", pf)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, f("termina", "Termina il viaggio"), pf)
                 .build();
     }
 

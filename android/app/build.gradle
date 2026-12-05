@@ -10,8 +10,24 @@ android {
         applicationId 'it.quandopassa.app'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        // il numero cresce a ogni compilazione automatica (-PversionCode=...), così il telefono accetta l'aggiornamento
+        def vc = (project.findProperty('versionCode') ?: '1') as int
+        versionCode vc
+        versionName "1.${vc}"
+    }
+
+    // Chiave fissa: serve perché Android installi i nuovi APK sopra quello già presente.
+    signingConfigs {
+        qp {
+            storeFile file('quandopassa.jks')
+            storePassword 'quandopassa'
+            keyAlias 'qp'
+            keyPassword 'quandopassa'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.qp }
+        release { signingConfig signingConfigs.qp }
     }
 
     compileOptions {
@@ -30,7 +46,7 @@ android {
 // Porta nell'APK i file della web app che stanno nella cartella principale del repo.
 def copyWeb = tasks.register('copyWeb', Copy) {
     from(rootDir.parentFile) {
-        include 'index.html', 'app.js', 'logic.js', 'orari.json', 'manifest.json', 'mappa.html', 'puntualita.html', 'icon-192.png', 'icon-512.png'
+        include 'index.html', 'app.js', 'logic.js', 'orari.json', 'manifest.json', 'mappa.html', 'puntualita.html', 'i18n.js', 'avvisi.js', 'servizi.js', 'icon-192.png', 'icon-512.png'
     }
     into layout.buildDirectory.dir('webassets')
 }

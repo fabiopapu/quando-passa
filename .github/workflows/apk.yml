@@ -1,11 +1,30 @@
 name: Compila APK
 
+# Ogni modifica all'app compila l'APK e lo pubblica come "ultima versione" (release apk-latest):
+# l'app sul telefono controlla quella release e si aggiorna da sola quando premi Installa.
 on:
   workflow_dispatch:
   push:
+    branches: [main, apk-android]
     paths:
       - 'android/**'
+      - 'index.html'
+      - 'app.js'
+      - 'logic.js'
+      - 'i18n.js'
+      - 'avvisi.js'
+      - 'servizi.js'
+      - 'mappa.html'
+      - 'puntualita.html'
+      - 'manifest.json'
       - '.github/workflows/apk.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   apk:
@@ -26,11 +45,22 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      # Il numero di versione cresce a ogni compilazione: Android accetta solo aggiornamenti con numero più alto.
       - name: Compila
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon -PversionCode=$((GITHUB_RUN_NUMBER + 100))
 
       - uses: actions/upload-artifact@v4
         with:
           name: QuandoPassa-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Pubblica come ultima versione
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk QuandoPassa.apk
+          gh release delete apk-latest --cleanup-tag --yes || true
+          gh release create apk-latest QuandoPassa.apk --target "$GITHUB_SHA" \
+            --title "Quando Passa (ultima versione)" \
+            --notes "versionCode: $((GITHUB_RUN_NUMBER + 100))"

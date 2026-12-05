@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     private static final int REQ_POSIZIONE_PAGINA = 2;
 
     private WebView web;
+    private Aggiornamenti agg;
     private String viaggioInAttesa;
     private GeolocationPermissions.Callback posizioneCallback;
     private String posizioneOrigine;
@@ -50,6 +51,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle stato) {
         super.onCreate(stato);
         pulisciOrariVecchi();
+        agg = new Aggiornamenti(this);
 
         web = new WebView(this);
         setContentView(web);
@@ -100,6 +102,12 @@ public class MainActivity extends Activity {
 
         web.loadUrl("https://" + HOST + "/index.html?app=1");
         scaricaOrari();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (agg != null) agg.provaInstallazione();  // dopo aver concesso il permesso di installare
     }
 
     @Override
@@ -221,6 +229,21 @@ public class MainActivity extends Activity {
                     avvia();
                 }
             });
+        }
+
+        @JavascriptInterface
+        public String aggiornamento() {
+            return agg.json();
+        }
+
+        @JavascriptInterface
+        public void controllaAggiornamenti() {
+            agg.controlla();
+        }
+
+        @JavascriptInterface
+        public void installaAggiornamento() {
+            agg.scaricaEInstalla();
         }
 
         @JavascriptInterface
