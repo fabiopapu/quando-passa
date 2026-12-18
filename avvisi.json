@@ -1,0 +1,82 @@
+{
+ "aggiornato": "2026-12-18T12:19Z",
+ "fonti": {
+  "Arriva Aosta": "ok, 6 attivi"
+ },
+ "avvisi": [
+  {
+   "id": "arriva-lavori-sulla-ss26-tra-hone-e-arnad-deviazioni",
+   "gravita": "alta",
+   "linee": [],
+   "da": "2026-12-11",
+   "a": "2026-12-21",
+   "testo": {
+    "it": "Lavori sulla SS26 tra Hône e Arnad – deviazioni"
+   },
+   "fonte": "Arriva Aosta",
+   "url": "https://aosta.arriva.it/notice/lavori-sulla-ss26-tra-hone-e-arnad-deviazioni/"
+  },
+  {
+   "id": "arriva-gratuita-dei-servizi-courmayeur",
+   "gravita": "info",
+   "linee": [],
+   "da": "2026-12-17",
+   "a": "2027-04-04",
+   "testo": {
+    "it": "Linee Verrand/Courmayeur/Arpnouvaz e Circolare Courmayeur| gratuità dei servizi Courmayeur"
+   },
+   "fonte": "Arriva Aosta",
+   "url": "https://aosta.arriva.it/notice/gratuita-dei-servizi-courmayeur/"
+  },
+  {
+   "id": "arriva-linea-422-prolungamento-di-alcune-corse-agli-impianti-di-cre",
+   "gravita": "info",
+   "linee": [
+    "422"
+   ],
+   "da": "2026-12-16",
+   "a": "2027-01-06",
+   "testo": {
+    "it": "Linea 422 – Prolungamento di alcune corse agli impianti di Crévacol dal 19 dicembre 2026"
+   },
+   "fonte": "Arriva Aosta",
+   "url": "https://aosta.arriva.it/notice/linea-422-prolungamento-di-alcune-corse-agli-impianti-di-crevacol-dal-19-dicembre-2026/"
+  },
+  {
+   "id": "arriva-trasporto-sci-e-snowboard",
+   "gravita": "info",
+   "linee": [],
+   "da": "2026-12-11",
+   "a": "2026-12-21",
+   "testo": {
+    "it": "Trasporto Sci e Snowboard"
+   },
+   "fonte": "Arriva Aosta",
+   "url": "https://aosta.arriva.it/notice/trasporto-sci-e-snowboard/"
+  },
+  {
+   "id": "arriva-sospensione-temporanea-fermate-saint-vincent-3",
+   "gravita": "info",
+   "linee": [],
+   "da": "2026-12-10",
+   "a": "2026-12-20",
+   "testo": {
+    "it": "Sospensione temporanea fermate – Saint Vincent"
+   },
+   "fonte": "Arriva Aosta",
+   "url": "https://aosta.arriva.it/notice/sospensione-temporanea-fermate-saint-vincent-3/"
+  },
+  {
+   "id": "arriva-disabilitazione-fermata-pont-saint-martin-piazza-iv-novembre",
+   "gravita": "info",
+   "linee": [],
+   "da": "2026-12-09",
+   "a": "2026-12-19",
+   "testo": {
+    "it": "Disabilitazione fermata Pont-Saint-Martin- Piazza IV Novembre"
+   },
+   "fonte": "Arriva Aosta",
+   "url": "https://aosta.arriva.it/notice/disabilitazione-fermata-pont-saint-martin-piazza-iv-novembre-4/"
+  }
+ ]
+}
