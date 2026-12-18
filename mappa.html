@@ -625,7 +625,7 @@ $("q").addEventListener("change", ev => {
 let avvisiAttivi = [];
 QPAvvisi.carica((lista, offline) => {
   avvisiAttivi = lista;
-  $("avs-bar").textContent = lista.length ? lista.map(a => T(a.gravita === "alta" ? "av_gravi" : "av_info") + ": " + QPAvvisi.testo(a)).join(" · ") : "";
+  $("avs-bar").textContent = lista.length ? lista.slice(0, 2).map(a => T(a.gravita === "alta" ? "av_gravi" : "av_info") + ": " + QPAvvisi.testo(a)).join(" · ") + (lista.length > 2 ? " (+" + (lista.length - 2) + ")" : "") : "";
   if (lista.length) { const a = $("annuncio"); setTimeout(() => { a.textContent = T("av_banner", { n: lista.length }); }, 300); }
 });
 (async () => {

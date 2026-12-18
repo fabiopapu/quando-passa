@@ -188,6 +188,7 @@ var QPL = (function () {
     av_link_vda: ["Neve e valanghe, Regione Valle d'Aosta", "Neige et avalanches, Région Vallée d'Aoste", "Snow and avalanches, Aosta Valley Region"],
     av_link_arriva: ["Avvisi Arriva Aosta", "Avis Arriva Aoste", "Arriva Aosta notices"],
     av_vocale: ["Avviso di servizio sulla linea {l}: {t}", "Avis de service sur la ligne {l} : {t}", "Service notice on route {l}: {t}"],
+    av_fonte: ["[{f}]", "[{f}]", "[{f}]"],
     av_banner: ["Avvisi di servizio attivi: {n}. Apri per leggerli.", "Avis de service actifs : {n}. Ouvrez pour les lire.", "Active service notices: {n}. Open to read them."],
     // ---- aggiornamenti app
     u_ver: ["Versione dell'app: {v}.", "Version de l'appli : {v}.", "App version: {v}."],

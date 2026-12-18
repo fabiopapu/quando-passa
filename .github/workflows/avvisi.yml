@@ -1,0 +1,38 @@
+name: Raccolta avvisi
+
+# Ogni 30 minuti legge gli avvisi ufficiali di Arriva Aosta e li salva nel ramo "dati-avvisi" (file avvisi.json).
+# Nota: GitHub esegue i lavori programmati solo dal ramo principale (main). Con push parte anche per prova.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+  push:
+    paths: ['tools/raccogli_avvisi.py', '.github/workflows/avvisi.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: avvisi
+  cancel-in-progress: false
+
+jobs:
+  raccogli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Raccogli
+        run: |
+          mkdir ../dati
+          python3 tools/raccogli_avvisi.py --manuali avvisi.json --out ../dati/avvisi.json
+          cat ../dati/avvisi.json
+      - name: Salva nel ramo dati-avvisi (un solo commit)
+        working-directory: ../dati
+        run: |
+          git init -q -b dati-avvisi
+          git config user.name "avvisi-bot"
+          git config user.email "avvisi-bot@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git add -A
+          git commit -q -m "Avvisi $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force origin dati-avvisi

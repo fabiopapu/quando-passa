@@ -1,7 +1,7 @@
-// Avvisi di servizio (strade chiuse, neve, deviazioni). Non esiste un feed ufficiale automatico per la Valle d'Aosta:
-// l'elenco sta nel file avvisi.json del repo e si modifica anche da telefono. Salvato sul dispositivo per quando manca la rete.
+// Avvisi di servizio (scioperi, deviazioni, strade chiuse). Li raccoglie da soli, ogni mezz'ora, tools/raccogli_avvisi.py dal feed
+// ufficiale di Arriva Aosta (ramo dati-avvisi); quelli scritti a mano in avvisi.json vi vengono uniti. Salvati sul dispositivo per quando manca la rete.
 var QPAvvisi = (function () {
-  var URL = "https://raw.githubusercontent.com/fabiopapu/quando-passa/main/avvisi.json";
+  var URL = "https://raw.githubusercontent.com/fabiopapu/quando-passa/dati-avvisi/avvisi.json";
   var CHIAVE = "qp-avvisi";
   function ymd(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function attivi(d) {

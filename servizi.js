@@ -15,6 +15,7 @@
       if (a.linee && a.linee.length) extra.push(T("av_linee", { l: a.linee.join(", ") }));
       if (a.a) extra.push(T("av_fino", { d: new Date(a.a + "T12:00:00").toLocaleDateString(QPL.locale) }));
       if (extra.length) li.appendChild(document.createTextNode(" (" + extra.join("; ") + ")"));
+      if (a.url && /^https:\/\//.test(a.url)) { var l = document.createElement("a"); l.href = a.url; l.target = "_blank"; l.rel = "noopener"; l.textContent = " " + T("av_fonte", { f: a.fonte || "web" }); li.appendChild(l); }
       ul.appendChild(li);
     });
     $("avs-off").textContent = offlineDal ? T("av_offline", { d: offlineDal }) : "";
