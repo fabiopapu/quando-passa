@@ -33,7 +33,11 @@ for u in URLS:
             if k=="FEED" or KW.search(h) or KW.search(t):
                 print("  ", k, h[:140], "|", t[:90]); n += 1
                 if n>=45: break
+        if "xml" in ct or "json" in ct:
+            print("INIZIO FILE:", html[:2500])
         txt = " ".join(" ".join(p.txt).split())
-        print("testo:", txt[:600])
+        m = re.search(r"chius|criticit|evento in corso|nessun|ultimo aggiornamento|cantier", txt, re.I)
+        a = max(0, (m.start() if m else 0) - 300)
+        print("testo (finestra):", txt[a:a+1800])
     except Exception as e:
         print("ERRORE", type(e).__name__, str(e)[:200])

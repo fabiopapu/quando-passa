@@ -13,9 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           python3 tools/esplora.py \
-            https://www.regione.vda.it/varie/infomobilita_i.aspx \
-            https://www.stradeanas.it/it \
-            https://www.stradeanas.it/it/comunicati-stampa \
-            https://aosta.arriva.it/notice/ \
-            "https://appweb.regione.vda.it/dbweb/Comunicati.nsf" \
-            https://www.regione.vda.it/protezione_civile/allertamenti/default_i.aspx
+            https://infomobilita.regione.vda.it/ \
+            https://aosta.arriva.it/notice/feed/ \
+            https://www.regione.vda.it/protezione_civile/allertamenti/default_i.aspx \
+            https://www.regione.vda.it/protezione_civile/cosa_fare_emergenza/viabilita_i.aspx
