@@ -1,0 +1,21 @@
+name: Esplora fonti avvisi
+# Prova a leggere le pagine ufficiali (strade chiuse, comunicati) e stampa com'è fatta ciascuna. Solo diagnostica.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/esplora.py', '.github/workflows/esplora.yml']
+permissions:
+  contents: read
+jobs:
+  esplora:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tools/esplora.py \
+            https://www.regione.vda.it/varie/infomobilita_i.aspx \
+            https://www.stradeanas.it/it \
+            https://www.stradeanas.it/it/comunicati-stampa \
+            https://aosta.arriva.it/notice/ \
+            "https://appweb.regione.vda.it/dbweb/Comunicati.nsf" \
+            https://www.regione.vda.it/protezione_civile/allertamenti/default_i.aspx
