@@ -9,7 +9,7 @@ FONTI = [("Arriva Aosta", "https://aosta.arriva.it/notice/feed/")]
 UA = "Mozilla/5.0 (compatible; QuandoPassa avvisi; +https://github.com/fabiopapu/quando-passa)"
 GRAVI = re.compile(r"sciopero|chius|sospes|soppress|interruz|deviaz|valang|frana|alluvion|neve|emergenz|non effettuat|modifica", re.I)
 DATA = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b")
-LINEA = re.compile(r"\blinee?\s+((?:n\.?\s*)?\d{2,4}[A-Za-z]?(?:\s*[-/,e]\s*\d{2,4}[A-Za-z]?)*)", re.I)
+LINEA = re.compile(r"\bline[ae]\W{0,3}((?:n\.?\s*)?\d{2,4}[A-Za-z]?(?:\s*[-/,e]\s*\d{2,4}[A-Za-z]?)*)", re.I)
 VALIDITA_SENZA_DATE = 10   # giorni di visibilità per gli avvisi senza una data indicata
 MAX = 12
 
@@ -22,6 +22,7 @@ def scarica(url):
 
 def pulisci(s):
     s = re.sub(r"<[^>]+>", " ", html.unescape(s or ""))
+    s = re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", s)
     s = re.sub(r"The post .*? appeared first on.*", "", s, flags=re.S)
     return " ".join(s.split())
 
